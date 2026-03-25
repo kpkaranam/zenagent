@@ -2,16 +2,20 @@
  * KnowledgeBase controller.
  *
  * Routes (relative to global /v1 prefix):
- *   POST   /knowledge-bases                              - Create knowledge base
- *   GET    /knowledge-bases                              - List KBs (optional ?agentId=)
- *   GET    /knowledge-bases/:id                          - Get knowledge base
- *   PATCH  /knowledge-bases/:id                          - Update knowledge base
- *   DELETE /knowledge-bases/:id                          - Delete KB + documents + chunks
+ *   POST   /knowledge-bases                                    - Create knowledge base
+ *   GET    /knowledge-bases                                    - List KBs (optional ?agentId=)
+ *   GET    /knowledge-bases/:id                                - Get knowledge base
+ *   PATCH  /knowledge-bases/:id                                - Update knowledge base
+ *   DELETE /knowledge-bases/:id                                - Delete KB + documents + chunks
  *
- *   POST   /knowledge-bases/:id/documents                - Upload document (multipart)
- *   GET    /knowledge-bases/:id/documents                - List documents in KB
- *   GET    /knowledge-bases/:id/documents/:docId         - Get document metadata
- *   DELETE /knowledge-bases/:id/documents/:docId         - Delete document + chunks
+ *   POST   /knowledge-bases/:id/documents                      - Upload document (multipart)
+ *   GET    /knowledge-bases/:id/documents                      - List documents in KB
+ *   GET    /knowledge-bases/:id/documents/:docId               - Get document metadata
+ *   DELETE /knowledge-bases/:id/documents/:docId               - Delete document + chunks
+ *   POST   /knowledge-bases/:id/documents/:docId/reindex       - Reindex document
+ *   GET    /knowledge-bases/:id/documents/:docId/chunks        - List chunks (paginated)
+ *
+ *   POST   /knowledge-bases/:id/search                         - Vector similarity search
  */
 import {
   Controller,
@@ -34,21 +38,29 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
 import type { RequestAuth } from '../../common/decorators/current-user.decorator.js';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 import { KnowledgeBaseService } from './knowledge-base.service.js';
+import { RetrievalService } from './retrieval.service.js';
 import {
   UpdateKnowledgeBaseDtoSchema,
   ListKnowledgeBasesQueryDtoSchema,
   CreateKnowledgeBaseWithAgentDtoSchema,
+  SearchKnowledgeBaseDtoSchema,
+  ListChunksQueryDtoSchema,
 } from './knowledge-base.dto.js';
 import type {
   CreateKnowledgeBaseWithAgentDto,
   UpdateKnowledgeBaseDto,
   ListKnowledgeBasesQueryDto,
+  SearchKnowledgeBaseDto,
+  ListChunksQueryDto,
 } from './knowledge-base.dto.js';
 
 @Controller('knowledge-bases')
 @UseGuards(AuthGuard)
 export class KnowledgeBaseController {
-  constructor(private readonly knowledgeBaseService: KnowledgeBaseService) {}
+  constructor(
+    private readonly knowledgeBaseService: KnowledgeBaseService,
+    private readonly retrievalService: RetrievalService,
+  ) {}
 
   // -------------------------------------------------------------------------
   // Knowledge base CRUD
@@ -204,5 +216,58 @@ export class KnowledgeBaseController {
     @CurrentUser() auth: RequestAuth,
   ): Promise<void> {
     await this.knowledgeBaseService.deleteDocument(docId, auth.workspaceId!);
+  }
+
+  /**
+   * POST /v1/knowledge-bases/:id/documents/:docId/reindex
+   * Trigger a reindex of the document: deletes existing chunks and resets
+   * document status to 'pending' so the ingestion pipeline re-processes it.
+   */
+  @Post(':id/documents/:docId/reindex')
+  @HttpCode(HttpStatus.ACCEPTED)
+  async reindexDocument(
+    @Param('docId') docId: string,
+    @CurrentUser() auth: RequestAuth,
+  ) {
+    return this.knowledgeBaseService.reindexDocument(docId, auth.workspaceId!);
+  }
+
+  /**
+   * GET /v1/knowledge-bases/:id/documents/:docId/chunks
+   * List chunks for a document (paginated). Used for debugging the indexing output.
+   * Query params: ?page=1&perPage=20
+   */
+  @Get(':id/documents/:docId/chunks')
+  async getDocumentChunks(
+    @Param('docId') docId: string,
+    @CurrentUser() auth: RequestAuth,
+    @Query(new ZodValidationPipe(ListChunksQueryDtoSchema)) query: ListChunksQueryDto,
+  ) {
+    return this.knowledgeBaseService.getDocumentChunks(docId, auth.workspaceId!, {
+      page: query.page,
+      perPage: query.perPage,
+    });
+  }
+
+  /**
+   * POST /v1/knowledge-bases/:id/search
+   * Vector similarity search within a knowledge base.
+   * Body: { query: string, topK?: number, minScore?: number }
+   * Returns: array of RetrievalResult sorted by descending similarity score.
+   */
+  @Post(':id/search')
+  async search(
+    @Param('id') id: string,
+    @CurrentUser() auth: RequestAuth,
+    @Body(new ZodValidationPipe(SearchKnowledgeBaseDtoSchema)) body: SearchKnowledgeBaseDto,
+  ) {
+    const results = await this.retrievalService.search({
+      knowledgeBaseId: id,
+      workspaceId: auth.workspaceId!,
+      query: body.query,
+      topK: body.topK,
+      minScore: body.minScore,
+    });
+    return { data: results };
   }
 }

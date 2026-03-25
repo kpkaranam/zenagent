@@ -48,3 +48,26 @@ export type ListKnowledgeBasesQueryDto = z.infer<typeof ListKnowledgeBasesQueryD
 /** Query params accepted by listDocuments. Currently no filters, kept for extensibility. */
 export const ListDocumentsQueryDtoSchema = z.object({});
 export type ListDocumentsQueryDto = z.infer<typeof ListDocumentsQueryDtoSchema>;
+
+// ---------------------------------------------------------------------------
+// Search DTOs
+// ---------------------------------------------------------------------------
+
+export const SearchKnowledgeBaseDtoSchema = z.object({
+  query: z.string().min(1, 'query is required').max(4000),
+  topK: z.number().int().positive().max(100).optional(),
+  minScore: z.number().min(0).max(1).optional(),
+});
+
+export type SearchKnowledgeBaseDto = z.infer<typeof SearchKnowledgeBaseDtoSchema>;
+
+// ---------------------------------------------------------------------------
+// Chunk list query DTOs
+// ---------------------------------------------------------------------------
+
+export const ListChunksQueryDtoSchema = z.object({
+  page: z.coerce.number().int().positive().optional(),
+  perPage: z.coerce.number().int().positive().max(100).optional(),
+});
+
+export type ListChunksQueryDto = z.infer<typeof ListChunksQueryDtoSchema>;
