@@ -4,9 +4,10 @@
  * Implements the ReAct (Reason + Act) pattern:
  *   1. Build messages from system prompt + conversation history + user message
  *   2. Apply memory strategy to trim messages if needed
- *   3. Call LLM gateway with messages + tool definitions
- *   4. If tool_calls in response: execute tools, add results, loop back to 3
- *   5. If text response: return / yield the result
+ *   3. (On first iteration only) Perform RAG retrieval if agent has a KB configured
+ *   4. Call LLM gateway with messages + tool definitions
+ *   5. If tool_calls in response: execute tools, add results, loop back to 4
+ *   6. If text response: return / yield the result
  *
  * This is the backend counterpart to the SDK's Agent class and runs inside
  * the NestJS application rather than in user code.
@@ -25,6 +26,7 @@ import {
   ServerMemoryManager,
   type ConversationMessage,
 } from './memory-manager.js';
+import type { RetrievalService, RetrievalResult } from '../modules/knowledge-base/retrieval.service.js';
 
 // ---------------------------------------------------------------------------
 // Public types
@@ -48,6 +50,11 @@ export interface ExecuteParams {
   maxIterations?: number;
   /** AbortSignal to cancel an in-flight execution. */
   signal?: AbortSignal;
+  /**
+   * Optional knowledge base ID. When provided, RAG retrieval is performed
+   * before the first LLM call and the context is injected into the system prompt.
+   */
+  knowledgeBaseId?: string;
 }
 
 /**
@@ -58,6 +65,8 @@ export interface ExecuteResult {
   toolCalls?: Array<{ name: string; input: unknown; output: unknown }>;
   usage: { promptTokens: number; completionTokens: number; totalTokens: number };
   iterations: number;
+  /** Sources used during RAG retrieval (present when KB context was injected). */
+  sources?: Array<{ documentName: string; chunkIndex: number; score: number }>;
 }
 
 /**
@@ -93,6 +102,12 @@ export class AgentExecutorError extends Error {
 
 const DEFAULT_MAX_ITERATIONS = 10;
 
+const KB_SYSTEM_PROMPT_SECTION = `
+## Relevant Knowledge
+Use the following information to answer the user's question. Cite sources when applicable.
+
+`;
+
 // ---------------------------------------------------------------------------
 // AgentExecutor
 // ---------------------------------------------------------------------------
@@ -110,6 +125,7 @@ export class AgentExecutor {
     private readonly llmGateway: LlmGatewayService,
     private readonly toolExecutor: ServerToolExecutor,
     private readonly memoryManager: ServerMemoryManager,
+    private readonly retrievalService?: RetrievalService,
   ) {}
 
   // -------------------------------------------------------------------------
@@ -131,6 +147,7 @@ export class AgentExecutor {
       existingMessages = [],
       maxIterations = DEFAULT_MAX_ITERATIONS,
       signal,
+      knowledgeBaseId,
     } = params;
 
     this._checkAbort(signal);
@@ -149,11 +166,23 @@ export class AgentExecutor {
       windowSize: memoryConfig.maxMessages,
     });
 
-    const toolDefs = (agentConfig.tools ?? []) as unknown as ToolDefinition[];
+    // Perform RAG retrieval on the first iteration when a KB is configured.
+    let ragSources: RetrievalResult[] = [];
+    let workingMessages = [...trimmedMessages];
+
+    if (knowledgeBaseId) {
+      const { messages: messagesWithContext, sources } =
+        await this._injectKbContext(workingMessages, userMessage, knowledgeBaseId, workspaceId, agentConfig);
+      workingMessages = messagesWithContext;
+      ragSources = sources;
+    }
+
+    // Resolve tool definitions, auto-registering kb_search when KB is configured.
+    const toolDefs = this._buildToolDefinitions(agentConfig, knowledgeBaseId, workspaceId);
+
     const cumulativeUsage = { promptTokens: 0, completionTokens: 0, totalTokens: 0 };
     const toolCallLog: Array<{ name: string; input: unknown; output: unknown }> = [];
     let iterations = 0;
-    let workingMessages = [...trimmedMessages];
 
     while (iterations < maxIterations) {
       this._checkAbort(signal);
@@ -188,12 +217,24 @@ export class AgentExecutor {
         this.logger.debug(
           `Agent produced final response after ${iterations} iteration(s)`,
         );
-        return {
+
+        const result: ExecuteResult = {
           content: response.content,
           toolCalls: toolCallLog.length > 0 ? toolCallLog : undefined,
           usage: cumulativeUsage,
           iterations,
         };
+
+        // Attach source citations if KB context was used.
+        if (ragSources.length > 0) {
+          result.sources = ragSources.map((r) => ({
+            documentName: r.documentName,
+            chunkIndex: r.chunkIndex,
+            score: r.score,
+          }));
+        }
+
+        return result;
       }
 
       // Add assistant message with tool call annotations.
@@ -276,6 +317,7 @@ export class AgentExecutor {
       existingMessages = [],
       maxIterations = DEFAULT_MAX_ITERATIONS,
       signal,
+      knowledgeBaseId,
     } = params;
 
     try {
@@ -301,11 +343,32 @@ export class AgentExecutor {
       windowSize: memoryConfig.maxMessages,
     });
 
-    const toolDefs = (agentConfig.tools ?? []) as unknown as ToolDefinition[];
+    // Perform RAG retrieval on the first iteration when a KB is configured.
+    let ragSources: RetrievalResult[] = [];
+    let workingMessages = [...trimmedMessages];
+
+    if (knowledgeBaseId) {
+      try {
+        const { messages: messagesWithContext, sources } =
+          await this._injectKbContext(workingMessages, userMessage, knowledgeBaseId, workspaceId, agentConfig);
+        workingMessages = messagesWithContext;
+        ragSources = sources;
+      } catch (err) {
+        this.logger.warn(
+          `RAG retrieval failed for KB ${knowledgeBaseId}, continuing without context: ${
+            err instanceof Error ? err.message : String(err)
+          }`,
+        );
+        // Graceful fallback: continue without KB context.
+      }
+    }
+
+    // Resolve tool definitions, auto-registering kb_search when KB is configured.
+    const toolDefs = this._buildToolDefinitions(agentConfig, knowledgeBaseId, workspaceId);
+
     const cumulativeUsage = { promptTokens: 0, completionTokens: 0, totalTokens: 0 };
     const toolCallLog: Array<{ name: string; input: unknown; output: unknown }> = [];
     let iterations = 0;
-    let workingMessages = [...trimmedMessages];
 
     while (iterations < maxIterations) {
       try {
@@ -371,15 +434,23 @@ export class AgentExecutor {
 
       // If no tool calls accumulated, this is the final text response.
       if (streamedToolCalls.length === 0) {
-        yield {
-          type: 'done',
-          result: {
-            content: accumulatedContent,
-            toolCalls: toolCallLog.length > 0 ? toolCallLog : undefined,
-            usage: cumulativeUsage,
-            iterations,
-          },
+        const result: ExecuteResult = {
+          content: accumulatedContent,
+          toolCalls: toolCallLog.length > 0 ? toolCallLog : undefined,
+          usage: cumulativeUsage,
+          iterations,
         };
+
+        // Attach source citations if KB context was used.
+        if (ragSources.length > 0) {
+          result.sources = ragSources.map((r) => ({
+            documentName: r.documentName,
+            chunkIndex: r.chunkIndex,
+            score: r.score,
+          }));
+        }
+
+        yield { type: 'done', result };
         return;
       }
 
@@ -442,6 +513,156 @@ export class AgentExecutor {
   // -------------------------------------------------------------------------
   // Private helpers
   // -------------------------------------------------------------------------
+
+  /**
+   * Perform RAG retrieval for the given knowledge base and inject the context
+   * into the system prompt.  Only called on the first iteration.
+   *
+   * If retrieval returns no results above the minimum score threshold, the
+   * messages are returned unchanged.  Any retrieval error is swallowed with a
+   * warning so the agent can still respond without KB context.
+   *
+   * @param messages         - Current message list (before injection).
+   * @param query            - The user message used as the search query.
+   * @param knowledgeBaseId  - UUID of the knowledge base to search.
+   * @param workspaceId      - Workspace UUID for ownership verification.
+   * @param agentConfig      - Agent configuration (for system prompt).
+   * @returns Object with the (possibly modified) message list and retrieved sources.
+   */
+  private async _injectKbContext(
+    messages: ConversationMessage[],
+    query: string,
+    knowledgeBaseId: string,
+    workspaceId: string,
+    agentConfig: AgentConfig,
+  ): Promise<{ messages: ConversationMessage[]; sources: RetrievalResult[] }> {
+    if (!this.retrievalService) {
+      return { messages, sources: [] };
+    }
+
+    let results: RetrievalResult[] = [];
+    try {
+      results = await this.retrievalService.search({
+        knowledgeBaseId,
+        query,
+        workspaceId,
+      });
+    } catch (err) {
+      this.logger.warn(
+        `KB retrieval search failed for KB ${knowledgeBaseId}: ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      );
+      return { messages, sources: [] };
+    }
+
+    if (results.length === 0) {
+      this.logger.debug(
+        `No relevant KB results found for KB ${knowledgeBaseId}; skipping context injection`,
+      );
+      return { messages, sources: [] };
+    }
+
+    const context = this.retrievalService.buildContext(results);
+    if (!context) {
+      return { messages, sources: [] };
+    }
+
+    // Build the augmented system prompt.
+    const originalSystemPrompt = agentConfig.systemPrompt ?? '';
+    const augmentedSystemPrompt =
+      originalSystemPrompt +
+      KB_SYSTEM_PROMPT_SECTION +
+      context;
+
+    // Replace or insert the system message at position 0.
+    const updatedMessages = messages.map((m) =>
+      m.role === 'system' ? { ...m, content: augmentedSystemPrompt } : m,
+    );
+
+    // If there was no system message, prepend one.
+    if (!messages.some((m) => m.role === 'system')) {
+      updatedMessages.unshift({ role: 'system', content: augmentedSystemPrompt });
+    }
+
+    this.logger.debug(
+      `Injected KB context from ${results.length} chunk(s) for KB ${knowledgeBaseId}`,
+    );
+
+    return { messages: updatedMessages, sources: results };
+  }
+
+  /**
+   * Build the effective tool definitions for this execution turn.
+   *
+   * When a knowledge base ID is provided and a RetrievalService is available,
+   * a built-in `kb_search` tool is automatically appended so the agent can
+   * perform additional mid-conversation searches.
+   *
+   * @param agentConfig      - Agent configuration (contains user-defined tools).
+   * @param knowledgeBaseId  - Optional KB UUID to auto-register kb_search for.
+   * @param workspaceId      - Workspace UUID for kb_search context.
+   * @returns Array of tool definitions for this execution.
+   */
+  private _buildToolDefinitions(
+    agentConfig: AgentConfig,
+    knowledgeBaseId: string | undefined,
+    workspaceId: string,
+  ): ToolDefinition[] {
+    const toolDefs = (agentConfig.tools ?? []) as unknown as ToolDefinition[];
+
+    if (!knowledgeBaseId || !this.retrievalService) {
+      return toolDefs;
+    }
+
+    // Register the kb_search built-in with the tool executor for this execution.
+    const retrievalService = this.retrievalService;
+    this.toolExecutor.registerBuiltin(
+      'kb_search',
+      async (args: Record<string, unknown>) => {
+        const query = args['query'] as string;
+        const topK = args['topK'] as number | undefined;
+
+        if (!query) {
+          return { error: 'kb_search requires a query argument' };
+        }
+
+        const results = await retrievalService.search({
+          knowledgeBaseId,
+          query,
+          topK,
+          workspaceId,
+        });
+
+        return results.map((r) => ({
+          content: r.content,
+          source: r.documentName,
+          score: r.score,
+        }));
+      },
+    );
+
+    const kbSearchDef: ToolDefinition = {
+      name: 'kb_search',
+      description: 'Search the knowledge base for relevant information',
+      parameters: {
+        type: 'object',
+        properties: {
+          query: {
+            type: 'string',
+            description: 'The search query',
+          },
+          topK: {
+            type: 'number',
+            description: 'Maximum number of results to return (optional, default 5)',
+          },
+        },
+        required: ['query'],
+      },
+    };
+
+    return [...toolDefs, kbSearchDef];
+  }
 
   /** Build system messages from the agent config. */
   private _buildSystemMessages(config: AgentConfig): ConversationMessage[] {
