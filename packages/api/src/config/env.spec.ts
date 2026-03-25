@@ -12,6 +12,8 @@ const VALID_ENV = {
   CLERK_PUBLISHABLE_KEY: 'pk_test_publishable',
   FRONTEND_URL: 'http://localhost:3000',
   API_URL: 'http://localhost:3001',
+  // Must be >= 32 chars as required by the encryption key schema
+  LLM_KEY_ENCRYPTION_SECRET: 'test-encryption-secret-32-chars!!',
 };
 
 describe('validateEnv', () => {
@@ -26,6 +28,7 @@ describe('validateEnv', () => {
     vi.stubEnv('REDIS_URL', VALID_ENV.REDIS_URL);
     vi.stubEnv('CLERK_SECRET_KEY', VALID_ENV.CLERK_SECRET_KEY);
     vi.stubEnv('CLERK_PUBLISHABLE_KEY', VALID_ENV.CLERK_PUBLISHABLE_KEY);
+    vi.stubEnv('LLM_KEY_ENCRYPTION_SECRET', VALID_ENV.LLM_KEY_ENCRYPTION_SECRET);
 
     const { validateEnv } = await import('./env.js');
     const env = validateEnv();
@@ -44,6 +47,7 @@ describe('validateEnv', () => {
     vi.stubEnv('REDIS_URL', VALID_ENV.REDIS_URL);
     vi.stubEnv('CLERK_SECRET_KEY', VALID_ENV.CLERK_SECRET_KEY);
     vi.stubEnv('CLERK_PUBLISHABLE_KEY', VALID_ENV.CLERK_PUBLISHABLE_KEY);
+    vi.stubEnv('LLM_KEY_ENCRYPTION_SECRET', VALID_ENV.LLM_KEY_ENCRYPTION_SECRET);
 
     const { validateEnv } = await import('./env.js');
     const env = validateEnv();
@@ -61,6 +65,7 @@ describe('validateEnv', () => {
     vi.stubEnv('REDIS_URL', VALID_ENV.REDIS_URL);
     vi.stubEnv('CLERK_SECRET_KEY', VALID_ENV.CLERK_SECRET_KEY);
     vi.stubEnv('CLERK_PUBLISHABLE_KEY', VALID_ENV.CLERK_PUBLISHABLE_KEY);
+    vi.stubEnv('LLM_KEY_ENCRYPTION_SECRET', VALID_ENV.LLM_KEY_ENCRYPTION_SECRET);
 
     const { validateEnv } = await import('./env.js');
     const env = validateEnv();
@@ -73,6 +78,7 @@ describe('validateEnv', () => {
     vi.stubEnv('REDIS_URL', VALID_ENV.REDIS_URL);
     vi.stubEnv('CLERK_SECRET_KEY', VALID_ENV.CLERK_SECRET_KEY);
     vi.stubEnv('CLERK_PUBLISHABLE_KEY', VALID_ENV.CLERK_PUBLISHABLE_KEY);
+    vi.stubEnv('LLM_KEY_ENCRYPTION_SECRET', VALID_ENV.LLM_KEY_ENCRYPTION_SECRET);
 
     const { validateEnv } = await import('./env.js');
     const env = validateEnv();
@@ -85,6 +91,7 @@ describe('validateEnv', () => {
     vi.stubEnv('REDIS_URL', VALID_ENV.REDIS_URL);
     vi.stubEnv('CLERK_SECRET_KEY', VALID_ENV.CLERK_SECRET_KEY);
     vi.stubEnv('CLERK_PUBLISHABLE_KEY', VALID_ENV.CLERK_PUBLISHABLE_KEY);
+    vi.stubEnv('LLM_KEY_ENCRYPTION_SECRET', VALID_ENV.LLM_KEY_ENCRYPTION_SECRET);
 
     const { validateEnv } = await import('./env.js');
     const env = validateEnv();
@@ -105,6 +112,7 @@ describe('validateEnv', () => {
     vi.stubEnv('REDIS_URL', VALID_ENV.REDIS_URL);
     vi.stubEnv('CLERK_SECRET_KEY', VALID_ENV.CLERK_SECRET_KEY);
     vi.stubEnv('CLERK_PUBLISHABLE_KEY', VALID_ENV.CLERK_PUBLISHABLE_KEY);
+    vi.stubEnv('LLM_KEY_ENCRYPTION_SECRET', VALID_ENV.LLM_KEY_ENCRYPTION_SECRET);
 
     const { validateEnv } = await import('./env.js');
 
@@ -124,6 +132,26 @@ describe('validateEnv', () => {
     vi.stubEnv('REDIS_URL', VALID_ENV.REDIS_URL);
     vi.stubEnv('CLERK_SECRET_KEY', VALID_ENV.CLERK_SECRET_KEY);
     vi.stubEnv('CLERK_PUBLISHABLE_KEY', VALID_ENV.CLERK_PUBLISHABLE_KEY);
+    vi.stubEnv('LLM_KEY_ENCRYPTION_SECRET', VALID_ENV.LLM_KEY_ENCRYPTION_SECRET);
+
+    const { validateEnv } = await import('./env.js');
+
+    expect(() => validateEnv()).toThrow('process.exit called');
+    expect(exitSpy).toHaveBeenCalledWith(1);
+  });
+
+  it('rejects LLM_KEY_ENCRYPTION_SECRET shorter than 32 characters', async () => {
+    const exitSpy = vi
+      .spyOn(process, 'exit')
+      .mockImplementation((_code?: string | number | null | undefined) => {
+        throw new Error('process.exit called');
+      });
+
+    vi.stubEnv('DATABASE_URL', VALID_ENV.DATABASE_URL);
+    vi.stubEnv('REDIS_URL', VALID_ENV.REDIS_URL);
+    vi.stubEnv('CLERK_SECRET_KEY', VALID_ENV.CLERK_SECRET_KEY);
+    vi.stubEnv('CLERK_PUBLISHABLE_KEY', VALID_ENV.CLERK_PUBLISHABLE_KEY);
+    vi.stubEnv('LLM_KEY_ENCRYPTION_SECRET', 'too-short');
 
     const { validateEnv } = await import('./env.js');
 

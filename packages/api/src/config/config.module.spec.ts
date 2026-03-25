@@ -11,6 +11,7 @@ const VALID_ENV = {
   CLERK_PUBLISHABLE_KEY: 'pk_test_publishable',
   FRONTEND_URL: 'http://localhost:3000',
   API_URL: 'http://localhost:3001',
+  LLM_KEY_ENCRYPTION_SECRET: 'test-encryption-secret-32-chars!!',
 };
 
 describe('AppConfigService', () => {
@@ -26,6 +27,7 @@ describe('AppConfigService', () => {
     vi.stubEnv('CLERK_PUBLISHABLE_KEY', VALID_ENV.CLERK_PUBLISHABLE_KEY);
     vi.stubEnv('FRONTEND_URL', VALID_ENV.FRONTEND_URL);
     vi.stubEnv('API_URL', VALID_ENV.API_URL);
+    vi.stubEnv('LLM_KEY_ENCRYPTION_SECRET', VALID_ENV.LLM_KEY_ENCRYPTION_SECRET);
 
     const moduleRef = await Test.createTestingModule({
       providers: [AppConfigService],
@@ -94,6 +96,7 @@ describe('AppConfigService — production flag', () => {
     vi.stubEnv('REDIS_URL', 'redis://localhost:6379');
     vi.stubEnv('CLERK_SECRET_KEY', 'sk_test_secret');
     vi.stubEnv('CLERK_PUBLISHABLE_KEY', 'pk_test_publishable');
+    vi.stubEnv('LLM_KEY_ENCRYPTION_SECRET', VALID_ENV.LLM_KEY_ENCRYPTION_SECRET);
 
     const moduleRef = await Test.createTestingModule({
       providers: [AppConfigService],
@@ -110,6 +113,7 @@ describe('AppConfigService — production flag', () => {
     vi.stubEnv('REDIS_URL', 'redis://localhost:6379');
     vi.stubEnv('CLERK_SECRET_KEY', 'sk_test_secret');
     vi.stubEnv('CLERK_PUBLISHABLE_KEY', 'pk_test_publishable');
+    vi.stubEnv('LLM_KEY_ENCRYPTION_SECRET', VALID_ENV.LLM_KEY_ENCRYPTION_SECRET);
 
     const moduleRef = await Test.createTestingModule({
       providers: [AppConfigService],

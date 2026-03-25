@@ -13,3 +13,4 @@ export * from './webhooks.js';
 export * from './marketplace.js';
 export * from './api-keys.js';
 export * from './audit-logs.js';
+export * from './llm-provider-keys.js';

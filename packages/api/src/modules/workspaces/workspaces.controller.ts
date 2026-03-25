@@ -26,10 +26,7 @@ import { WorkspacesService } from './workspaces.service.js';
  *   PATCH  /workspaces/:id/members/:userId          - Update member role (owner)
  *   DELETE /workspaces/:id/members/:userId          - Remove member (owner)
  *
- * LLM provider key routes:
- *   POST   /settings/llm-keys                       - Store LLM provider key (owner)
- *   GET    /settings/llm-keys                       - List configured providers
- *   DELETE /settings/llm-keys/:provider             - Remove provider key (owner)
+ * LLM provider key routes have been moved to LlmKeysController (/v1/llm-keys).
  */
 @Controller()
 @UseGuards(AuthGuard)
@@ -112,39 +109,6 @@ export class WorkspacesController {
   async removeMember(
     @Param('id') _workspaceId: string,
     @Param('userId') _userId: string,
-  ) {
-    // TODO: implement
-  }
-
-  /** POST /v1/settings/llm-keys */
-  @Post('settings/llm-keys')
-  @HttpCode(HttpStatus.CREATED)
-  async storeLlmKey(
-    @CurrentUser() user: AuthenticatedUser,
-    @Body() body: { provider: string; key: string },
-  ) {
-    // TODO: implement — encrypt key with AES-256 before storing
-    return {
-      provider: body.provider,
-      workspaceId: user.workspaceId,
-      isActive: true,
-      createdAt: new Date().toISOString(),
-    };
-  }
-
-  /** GET /v1/settings/llm-keys */
-  @Get('settings/llm-keys')
-  async listLlmKeys(@CurrentUser() user: AuthenticatedUser) {
-    // TODO: implement — return provider names without keys
-    return { data: [], workspaceId: user.workspaceId };
-  }
-
-  /** DELETE /v1/settings/llm-keys/:provider */
-  @Delete('settings/llm-keys/:provider')
-  @HttpCode(HttpStatus.NO_CONTENT)
-  async removeLlmKey(
-    @Param('provider') _provider: string,
-    @CurrentUser() _user: AuthenticatedUser,
   ) {
     // TODO: implement
   }

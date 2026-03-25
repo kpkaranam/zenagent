@@ -22,6 +22,11 @@ const envSchema = z.object({
   OPENAI_API_KEY: z.string().optional(),
   ANTHROPIC_API_KEY: z.string().optional(),
   GOOGLE_AI_API_KEY: z.string().optional(),
+  /**
+   * Master secret used to derive AES-256-GCM keys for workspace LLM API key encryption.
+   * Must be at least 32 characters. Generate with: openssl rand -base64 32
+   */
+  LLM_KEY_ENCRYPTION_SECRET: z.string().min(32, 'LLM_KEY_ENCRYPTION_SECRET must be at least 32 characters'),
 
   // S3
   AWS_S3_BUCKET: z.string().optional(),

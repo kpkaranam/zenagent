@@ -94,6 +94,14 @@ export class AppConfigService {
     return this.env.GOOGLE_AI_API_KEY;
   }
 
+  /**
+   * Master encryption secret for AES-256-GCM LLM provider key storage.
+   * Minimum 32 characters, enforced by env schema.
+   */
+  get llmKeyEncryptionSecret(): string {
+    return this.env.LLM_KEY_ENCRYPTION_SECRET;
+  }
+
   // ---------------------------------------------------------------------------
   // AWS / S3
   // ---------------------------------------------------------------------------
