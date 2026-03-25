@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { AppConfigModule } from './config/index.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { AgentsModule } from './modules/agents/agents.module.js';
 import { ConversationsModule } from './modules/conversations/conversations.module.js';
@@ -17,6 +18,7 @@ import { HealthModule } from './modules/health/health.module.js';
  */
 @Module({
   imports: [
+    AppConfigModule,
     AuthModule,
     AgentsModule,
     ConversationsModule,
