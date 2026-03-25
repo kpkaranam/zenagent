@@ -20,6 +20,7 @@ import { AgentTestChat } from "@/components/agents/agent-test-chat";
 import {
   MOCK_AGENTS,
   MOCK_AGENT_VERSIONS,
+  MOCK_KNOWLEDGE_BASES,
   getActiveVersionConfig,
   formatDate,
 } from "@/lib/mock-data";
@@ -234,6 +235,7 @@ export default function AgentDetailPage({ params }: AgentDetailPageProps) {
   // Local state for demo interactivity
   const [currentVersions, setCurrentVersions] = useState(versions);
   const [isSaving, setIsSaving] = useState(false);
+  const hasKnowledgeBase = !!MOCK_KNOWLEDGE_BASES[agentId];
 
   if (!agent) {
     return (
@@ -436,6 +438,16 @@ export default function AgentDetailPage({ params }: AgentDetailPageProps) {
           <TabsTrigger value="channels">Channels</TabsTrigger>
           <TabsTrigger value="versions">Versions</TabsTrigger>
           <TabsTrigger value="test">Test</TabsTrigger>
+          <TabsTrigger value="knowledge-base" asChild>
+            <Link href={`/agents/${agentId}/knowledge-base`}>
+              Knowledge Base
+              {hasKnowledgeBase && (
+                <span className="ml-1.5 rounded-full bg-primary/15 px-1.5 py-0.5 text-[10px] font-medium text-primary">
+                  Active
+                </span>
+              )}
+            </Link>
+          </TabsTrigger>
         </TabsList>
 
         {/* Overview */}

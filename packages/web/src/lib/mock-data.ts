@@ -399,3 +399,208 @@ export function formatDate(iso: string): string {
     day: "numeric",
   });
 }
+
+// ---------------------------------------------------------------------------
+// Knowledge Base
+// ---------------------------------------------------------------------------
+
+export type KbDocumentStatus = "pending" | "processing" | "indexed" | "failed";
+export type KbDocumentType = "pdf" | "txt" | "md" | "docx" | "csv" | "json";
+
+export interface KbChunk {
+  id: string;
+  documentId: string;
+  index: number;
+  content: string;
+  tokenCount: number;
+}
+
+export interface KbDocument {
+  id: string;
+  kbId: string;
+  fileName: string;
+  fileType: KbDocumentType;
+  fileSizeBytes: number;
+  status: KbDocumentStatus;
+  chunkCount: number;
+  uploadedAt: string;
+  indexedAt?: string;
+  error?: string;
+}
+
+export interface KnowledgeBase {
+  id: string;
+  agentId: string;
+  name: string;
+  embeddingModel: string;
+  chunkSize: number;
+  chunkOverlap: number;
+  totalDocuments: number;
+  totalChunks: number;
+  lastUpdatedAt: string;
+  createdAt: string;
+}
+
+export const MOCK_KNOWLEDGE_BASES: Record<string, KnowledgeBase> = {
+  agent_01: {
+    id: "kb_01",
+    agentId: "agent_01",
+    name: "Customer Support Knowledge Base",
+    embeddingModel: "text-embedding-3-small",
+    chunkSize: 512,
+    chunkOverlap: 64,
+    totalDocuments: 4,
+    totalChunks: 142,
+    lastUpdatedAt: "2026-03-18T10:30:00.000Z",
+    createdAt: "2025-11-10T09:00:00.000Z",
+  },
+  agent_02: {
+    id: "kb_02",
+    agentId: "agent_02",
+    name: "Sales Playbook & Pricing",
+    embeddingModel: "text-embedding-ada-002",
+    chunkSize: 1024,
+    chunkOverlap: 128,
+    totalDocuments: 2,
+    totalChunks: 58,
+    lastUpdatedAt: "2026-02-25T14:00:00.000Z",
+    createdAt: "2025-12-05T11:00:00.000Z",
+  },
+};
+
+export const MOCK_KB_DOCUMENTS: Record<string, KbDocument[]> = {
+  kb_01: [
+    {
+      id: "doc_01",
+      kbId: "kb_01",
+      fileName: "return-policy-2026.pdf",
+      fileType: "pdf",
+      fileSizeBytes: 245760,
+      status: "indexed",
+      chunkCount: 38,
+      uploadedAt: "2026-03-18T10:15:00.000Z",
+      indexedAt: "2026-03-18T10:28:00.000Z",
+    },
+    {
+      id: "doc_02",
+      kbId: "kb_01",
+      fileName: "faq-shipping-v3.md",
+      fileType: "md",
+      fileSizeBytes: 18432,
+      status: "indexed",
+      chunkCount: 29,
+      uploadedAt: "2026-03-10T08:00:00.000Z",
+      indexedAt: "2026-03-10T08:02:00.000Z",
+    },
+    {
+      id: "doc_03",
+      kbId: "kb_01",
+      fileName: "product-catalog-q1.csv",
+      fileType: "csv",
+      fileSizeBytes: 512000,
+      status: "processing",
+      chunkCount: 0,
+      uploadedAt: "2026-03-26T09:45:00.000Z",
+    },
+    {
+      id: "doc_04",
+      kbId: "kb_01",
+      fileName: "escalation-matrix.docx",
+      fileType: "docx",
+      fileSizeBytes: 87040,
+      status: "failed",
+      chunkCount: 0,
+      uploadedAt: "2026-03-15T14:20:00.000Z",
+      error: "Document parsing failed: unsupported encoding",
+    },
+    {
+      id: "doc_05",
+      kbId: "kb_01",
+      fileName: "terms-of-service.txt",
+      fileType: "txt",
+      fileSizeBytes: 32768,
+      status: "indexed",
+      chunkCount: 75,
+      uploadedAt: "2026-01-20T12:00:00.000Z",
+      indexedAt: "2026-01-20T12:01:30.000Z",
+    },
+  ],
+  kb_02: [
+    {
+      id: "doc_06",
+      kbId: "kb_02",
+      fileName: "sales-playbook-2026.pdf",
+      fileType: "pdf",
+      fileSizeBytes: 1048576,
+      status: "indexed",
+      chunkCount: 44,
+      uploadedAt: "2026-02-25T13:50:00.000Z",
+      indexedAt: "2026-02-25T13:58:00.000Z",
+    },
+    {
+      id: "doc_07",
+      kbId: "kb_02",
+      fileName: "pricing-tiers.json",
+      fileType: "json",
+      fileSizeBytes: 4096,
+      status: "indexed",
+      chunkCount: 14,
+      uploadedAt: "2026-02-20T10:00:00.000Z",
+      indexedAt: "2026-02-20T10:00:45.000Z",
+    },
+  ],
+};
+
+export const MOCK_KB_CHUNKS: Record<string, KbChunk[]> = {
+  doc_01: [
+    {
+      id: "chunk_01_001",
+      documentId: "doc_01",
+      index: 0,
+      content:
+        "Acme Corp accepts returns within 30 days of purchase for most items. Items must be in original condition with all packaging intact. To initiate a return, customers should contact support@acme.com or use the online returns portal at returns.acme.com.",
+      tokenCount: 52,
+    },
+    {
+      id: "chunk_01_002",
+      documentId: "doc_01",
+      index: 1,
+      content:
+        "Non-returnable items include: digital downloads, personalized products, perishable goods, and items marked as final sale. Gift cards cannot be returned or exchanged for cash value in any jurisdiction.",
+      tokenCount: 41,
+    },
+    {
+      id: "chunk_01_003",
+      documentId: "doc_01",
+      index: 2,
+      content:
+        "Refunds are processed within 5-7 business days after the returned item is received at our warehouse. The refund will be issued to the original payment method. Shipping costs are non-refundable unless the return is due to our error.",
+      tokenCount: 49,
+    },
+  ],
+  doc_02: [
+    {
+      id: "chunk_02_001",
+      documentId: "doc_02",
+      index: 0,
+      content:
+        "Standard shipping takes 3-5 business days within the continental US. Expedited shipping (1-2 business days) is available for an additional fee. Free standard shipping is offered on orders over $50.",
+      tokenCount: 44,
+    },
+    {
+      id: "chunk_02_002",
+      documentId: "doc_02",
+      index: 1,
+      content:
+        "International shipping is available to 45+ countries. Delivery times vary by destination, typically 7-21 business days. Customers are responsible for any import duties or taxes levied by their country.",
+      tokenCount: 43,
+    },
+  ],
+};
+
+/** Format bytes to human-readable file size string. */
+export function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
