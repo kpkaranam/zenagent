@@ -153,8 +153,41 @@ export function Sidebar() {
         </ul>
       </nav>
 
-      {/* Footer — user/workspace info placeholder (TASK-010: Clerk UserButton) */}
+      {/* Footer — organization/workspace switcher placeholder */}
       <div className="border-t border-sidebar-border px-3 py-4">
+        {/* Organization switcher placeholder — will use Clerk OrganizationSwitcher when org feature is enabled */}
+        <div
+          className="mb-2 flex items-center gap-2 rounded-md px-3 py-2 text-xs text-sidebar-foreground hover:bg-sidebar-accent"
+          role="button"
+          tabIndex={0}
+          aria-label="Switch organization or workspace"
+        >
+          <div
+            className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded bg-primary text-xs font-bold text-primary-foreground"
+            aria-hidden="true"
+          >
+            Z
+          </div>
+          <span className="truncate font-medium text-foreground">My Workspace</span>
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className="ml-auto shrink-0 opacity-50"
+            aria-hidden="true"
+          >
+            <path d="m7 15 5 5 5-5" />
+            <path d="m7 9 5-5 5 5" />
+          </svg>
+        </div>
+
+        {/* User account row */}
         <div
           className="flex items-center gap-3 rounded-md px-3 py-2 text-sm text-sidebar-foreground"
           aria-label="User account"

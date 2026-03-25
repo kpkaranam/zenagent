@@ -1,5 +1,7 @@
 "use client";
 
+import { UserButton } from "@clerk/nextjs";
+
 interface HeaderProps {
   workspaceName?: string;
 }
@@ -48,19 +50,7 @@ export function Header({ workspaceName = "My Workspace" }: HeaderProps) {
           </svg>
         </button>
 
-        {/*
-          TASK-010: Replace this div with Clerk UserButton:
-            import { UserButton } from "@clerk/nextjs";
-            <UserButton afterSignOutUrl="/sign-in" />
-        */}
-        <div
-          className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground"
-          role="button"
-          tabIndex={0}
-          aria-label="User menu"
-        >
-          U
-        </div>
+        <UserButton afterSignOutUrl="/sign-in" />
       </div>
     </header>
   );

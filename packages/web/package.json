@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@clerk/nextjs": "^6.0.0",
     "@zenagent/shared": "workspace:*",
     "next": "^15.0.0",
     "react": "^19.0.0",
