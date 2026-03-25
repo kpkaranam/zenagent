@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
 import { AppConfigModule } from './config/index.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { AgentsModule } from './modules/agents/agents.module.js';
@@ -11,14 +12,21 @@ import { AnalyticsModule } from './modules/analytics/analytics.module.js';
 import { WorkspacesModule } from './modules/workspaces/workspaces.module.js';
 import { LlmGatewayModule } from './modules/llm-gateway/llm-gateway.module.js';
 import { HealthModule } from './modules/health/health.module.js';
+import { AuditModule } from './modules/audit/audit.module.js';
+import { RateLimitGuard } from './common/guards/rate-limit.guard.js';
 
 /**
  * Root application module.
  * Imports all feature modules that compose the ZenAgent platform API.
+ *
+ * RateLimitGuard is registered globally via APP_GUARD so it applies to every
+ * HTTP route by default.  Individual routes can opt-out with @SkipRateLimit()
+ * or override limits with @RateLimit({ limit, window }).
  */
 @Module({
   imports: [
     AppConfigModule,
+    AuditModule,
     AuthModule,
     AgentsModule,
     ConversationsModule,
@@ -30,6 +38,12 @@ import { HealthModule } from './modules/health/health.module.js';
     WorkspacesModule,
     LlmGatewayModule,
     HealthModule,
+  ],
+  providers: [
+    {
+      provide: APP_GUARD,
+      useClass: RateLimitGuard,
+    },
   ],
 })
 export class AppModule {}
