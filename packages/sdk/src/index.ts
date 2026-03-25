@@ -14,10 +14,10 @@
 // ---------------------------------------------------------------------------
 
 export { Agent } from './core/agent.js';
-export { defineAgent } from './core/config.js';
-export type { AgentConfig } from './core/config.js';
-export { defineTool } from './core/tool.js';
-export type { Tool, ToolDefinitionInput } from './core/tool.js';
+export { defineAgent, validateAgentConfig, agentConfigSchema, DEFAULT_TEMPERATURE, DEFAULT_MAX_TOKENS, DEFAULT_MEMORY_STRATEGY } from './core/config.js';
+export type { AgentConfig, ValidationResult } from './core/config.js';
+export { defineTool, ToolExecutor, zodToJsonSchema, ToolExecutionError, ToolValidationError } from './core/tool.js';
+export type { Tool, ToolConfig, ToolDefinitionInput, FunctionDefinition, JsonSchemaObject } from './core/tool.js';
 export {
   SlidingWindowMemory,
   SummaryMemory,
