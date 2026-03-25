@@ -12,14 +12,27 @@ export interface AuthenticatedUser {
 }
 
 /**
- * Parameter decorator that extracts the current authenticated user from the request.
+ * Raw auth context set by AuthGuard on successful Clerk JWT verification.
+ */
+export interface RequestAuth {
+  userId: string;
+  sessionId?: string;
+  workspaceId?: string;
+  scope?: string;
+  apiKeyId?: string;
+}
+
+/**
+ * Parameter decorator that extracts the current authenticated user's auth context
+ * from the request. The `auth` property is populated by AuthGuard (Clerk JWT)
+ * or ApiKeyGuard (x-api-key) before the handler runs.
  *
  * Usage:
  *   async getAgents(@CurrentUser() user: AuthenticatedUser) { ... }
  */
 export const CurrentUser = createParamDecorator(
-  (_data: unknown, ctx: ExecutionContext): AuthenticatedUser => {
-    const request = ctx.switchToHttp().getRequest<{ user: AuthenticatedUser }>();
-    return request.user;
+  (_data: unknown, ctx: ExecutionContext): RequestAuth => {
+    const request = ctx.switchToHttp().getRequest<{ auth: RequestAuth }>();
+    return request.auth;
   },
 );

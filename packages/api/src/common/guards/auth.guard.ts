@@ -4,35 +4,63 @@ import {
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
+import { createClerkClient } from '@clerk/backend';
+import { IS_PUBLIC_KEY } from '../decorators/public.decorator.js';
 
 /**
- * Stub authentication guard.
- * Validates Clerk JWT or API key from the incoming request.
- *
- * TODO: Integrate @clerk/backend to verify JWT and resolve the user.
- * TODO: Support X-API-Key header validation against hashed keys in DB.
+ * Global authentication guard.
+ * Verifies Clerk JWT tokens from the Authorization header.
+ * Routes decorated with @Public() bypass auth entirely.
+ * API key authentication is handled by ApiKeyGuard.
  */
 @Injectable()
 export class AuthGuard implements CanActivate {
-  canActivate(context: ExecutionContext): boolean {
+  private readonly clerk = createClerkClient({
+    secretKey: process.env.CLERK_SECRET_KEY,
+  });
+
+  constructor(private readonly reflector: Reflector) {}
+
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
+    if (isPublic) return true;
+
     const request = context.switchToHttp().getRequest<Record<string, unknown>>();
+    const token = this.extractToken(request);
 
-    const authHeader = request['headers'] as Record<string, string> | undefined;
-    const authorization = authHeader?.['authorization'];
-    const apiKey = authHeader?.['x-api-key'];
-
-    if (!authorization && !apiKey) {
-      throw new UnauthorizedException('Authentication required');
+    if (!token) {
+      throw new UnauthorizedException('Missing authentication token');
     }
 
-    // TODO: implement Clerk JWT verification
-    // TODO: implement API key lookup and validation
-    // Stub: attach a placeholder user to the request
-    (request as Record<string, unknown>)['user'] = {
-      id: 'stub-user-id',
-      workspaceId: 'stub-workspace-id',
-    };
+    try {
+      const payload = await this.clerk.verifyToken(token);
+      (request as Record<string, unknown>)['auth'] = {
+        userId: payload.sub,
+        sessionId: (payload as Record<string, unknown>)['sid'],
+      };
+      return true;
+    } catch {
+      throw new UnauthorizedException('Invalid authentication token');
+    }
+  }
 
-    return true;
+  /**
+   * Extract a Bearer token from the Authorization header.
+   * Returns null when absent or when only an API key header is present
+   * (API key auth is delegated to ApiKeyGuard).
+   */
+  private extractToken(request: Record<string, unknown>): string | null {
+    const headers = request['headers'] as Record<string, string | undefined> | undefined;
+    const authHeader = headers?.['authorization'];
+
+    if (authHeader?.startsWith('Bearer ')) {
+      return authHeader.slice(7);
+    }
+
+    return null;
   }
 }
