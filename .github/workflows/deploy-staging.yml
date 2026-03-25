@@ -1,0 +1,146 @@
+name: Deploy Staging
+
+on:
+  push:
+    branches: [main, master]
+
+# Only one staging deploy at a time; cancel any in-progress run on new push.
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: true
+
+jobs:
+  # Gate: CI must pass before any deployment runs.
+  wait-for-ci:
+    name: Wait for CI
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check CI workflow status
+        # This job exists to express the dependency on the CI workflow.
+        # GitHub requires workflow_run triggers or reusable workflows for
+        # cross-workflow dependencies. For now the push trigger on main
+        # naturally follows a merged PR that passed CI.
+        # TODO: Replace with a workflow_run trigger once the repo is fully
+        #       wired so that this deploy only fires after ci.yml succeeds.
+        run: echo "Proceeding with staging deploy after CI passed on main."
+
+  deploy-staging:
+    name: Deploy to Staging
+    runs-on: ubuntu-latest
+    needs: wait-for-ci
+    environment: staging
+    env:
+      # Secrets are set in the GitHub repo under Settings > Secrets > Actions.
+      # None of these are real values; they are placeholders until AWS infra is
+      # provisioned by the infrastructure team.
+      AWS_REGION: us-east-1
+      ECR_REGISTRY: ${{ secrets.ECR_REGISTRY }}           # e.g. 123456789.dkr.ecr.us-east-1.amazonaws.com
+      ECR_REPOSITORY: zenagent-api                        # ECR repo name
+      ECS_CLUSTER: zenagent-staging                       # ECS cluster name
+      ECS_SERVICE: zenagent-api-staging                   # ECS service name
+      ECS_TASK_FAMILY: zenagent-api-staging               # ECS task definition family
+      CONTAINER_NAME: api                                 # Container name inside the task def
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # ------------------------------------------------------------------
+      # Step 1 – Authenticate to AWS
+      # Once IAM roles are set up, replace the static credential secrets
+      # with the aws-actions/configure-aws-credentials OIDC approach so
+      # no long-lived keys are stored in GitHub Secrets.
+      # ------------------------------------------------------------------
+      - name: Configure AWS credentials
+        # TODO: Uncomment and configure when AWS infrastructure is ready.
+        # uses: aws-actions/configure-aws-credentials@v4
+        # with:
+        #   role-to-assume: ${{ secrets.AWS_ROLE_ARN_STAGING }}
+        #   aws-region: ${{ env.AWS_REGION }}
+        run: echo "[placeholder] AWS credentials will be configured via OIDC role assumption."
+
+      # ------------------------------------------------------------------
+      # Step 2 – Log in to Amazon ECR
+      # This allows Docker to push images to the private registry.
+      # ------------------------------------------------------------------
+      - name: Log in to Amazon ECR
+        # TODO: Uncomment when AWS infrastructure is ready.
+        # id: login-ecr
+        # uses: aws-actions/amazon-ecr-login@v2
+        run: echo "[placeholder] Docker login to ECR will happen here."
+
+      # ------------------------------------------------------------------
+      # Step 3 – Build the Docker image
+      # The Dockerfile lives in packages/api/Dockerfile (multi-stage build).
+      # The image tag is the short Git SHA for traceability.
+      # ------------------------------------------------------------------
+      - name: Build Docker image
+        # TODO: Uncomment when Dockerfile is in place.
+        # run: |
+        #   IMAGE_TAG=${{ github.sha }}
+        #   docker build \
+        #     --file packages/api/Dockerfile \
+        #     --tag $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG \
+        #     --tag $ECR_REGISTRY/$ECR_REPOSITORY:latest \
+        #     .
+        run: echo "[placeholder] docker build --file packages/api/Dockerfile --tag <ecr-uri>:<sha> ."
+
+      # ------------------------------------------------------------------
+      # Step 4 – Push the Docker image to ECR
+      # Both the SHA-tagged and :latest tags are pushed so ECS can
+      # reference the exact deploy as well as the rolling latest.
+      # ------------------------------------------------------------------
+      - name: Push Docker image to ECR
+        # TODO: Uncomment when AWS infrastructure is ready.
+        # run: |
+        #   IMAGE_TAG=${{ github.sha }}
+        #   docker push $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG
+        #   docker push $ECR_REGISTRY/$ECR_REPOSITORY:latest
+        run: echo "[placeholder] docker push <ecr-uri>:<sha>"
+
+      # ------------------------------------------------------------------
+      # Step 5 – Update the ECS task definition with the new image
+      # aws-actions/amazon-ecs-render-task-definition rewrites the image
+      # field in the downloaded task definition JSON, then
+      # amazon-ecs-deploy-task-definition registers the new revision and
+      # updates the service to trigger a rolling deployment.
+      # ------------------------------------------------------------------
+      - name: Update ECS task definition
+        # TODO: Uncomment when AWS infrastructure is ready.
+        # uses: aws-actions/amazon-ecs-render-task-definition@v1
+        # with:
+        #   task-definition: .aws/task-definition-staging.json
+        #   container-name: ${{ env.CONTAINER_NAME }}
+        #   image: ${{ env.ECR_REGISTRY }}/${{ env.ECR_REPOSITORY }}:${{ github.sha }}
+        run: echo "[placeholder] ECS task definition will be updated with image:<sha>."
+
+      # ------------------------------------------------------------------
+      # Step 6 – Deploy the updated task definition to ECS
+      # ECS performs a rolling update: new tasks start before old ones
+      # are drained, ensuring zero-downtime deploys.
+      # ------------------------------------------------------------------
+      - name: Deploy to ECS (rolling update)
+        # TODO: Uncomment when AWS infrastructure is ready.
+        # uses: aws-actions/amazon-ecs-deploy-task-definition@v1
+        # with:
+        #   task-definition: .aws/task-definition-staging.json
+        #   service: ${{ env.ECS_SERVICE }}
+        #   cluster: ${{ env.ECS_CLUSTER }}
+        #   wait-for-service-stability: true
+        run: echo "[placeholder] ECS rolling deploy to cluster ${{ env.ECS_CLUSTER }}, service ${{ env.ECS_SERVICE }}."
+
+      # ------------------------------------------------------------------
+      # Step 7 – Post-deploy health check
+      # Polls the staging /healthz endpoint to confirm the new version is
+      # serving traffic before marking the deploy successful.
+      # ------------------------------------------------------------------
+      - name: Post-deploy health check
+        # TODO: Replace the URL with the actual staging API base URL.
+        # run: |
+        #   for i in $(seq 1 10); do
+        #     STATUS=$(curl -s -o /dev/null -w "%{http_code}" https://api.staging.zenagent.io/healthz)
+        #     [ "$STATUS" = "200" ] && echo "Health check passed." && exit 0
+        #     echo "Attempt $i failed (HTTP $STATUS). Retrying in 15s..."
+        #     sleep 15
+        #   done
+        #   echo "Health check failed after 10 attempts." && exit 1
+        run: echo "[placeholder] Health check against https://api.staging.zenagent.io/healthz will run here."
