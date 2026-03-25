@@ -1,6 +1,12 @@
 import { defineConfig } from 'vitest/config';
+import path from 'path';
 
 export default defineConfig({
+  resolve: {
+    alias: {
+      '@zenagent/sdk': path.resolve(__dirname, '../sdk/src/index.ts'),
+    },
+  },
   test: {
     globals: false,
     environment: 'node',

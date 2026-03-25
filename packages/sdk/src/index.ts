@@ -51,8 +51,13 @@ export { AnthropicProvider } from './providers/anthropic.js';
 export type { AnthropicProviderOptions } from './providers/anthropic.js';
 export { GoogleProvider } from './providers/google.js';
 export type { GoogleProviderOptions } from './providers/google.js';
-export { LLMGateway } from './providers/gateway.js';
-export type { LLMGatewayOptions } from './providers/gateway.js';
+export { LLMGateway, AllProvidersFailedError } from './providers/gateway.js';
+export type {
+  LLMGatewayConfig,
+  ProviderHealth,
+  ProviderUsage,
+  ProviderRegistrationOptions,
+} from './providers/gateway.js';
 
 // ---------------------------------------------------------------------------
 // Streaming
