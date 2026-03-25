@@ -84,3 +84,30 @@ jobs:
           cache: 'pnpm'
       - run: pnpm install --frozen-lockfile
       - run: pnpm turbo run build
+
+  widget-cdn:
+    name: Widget CDN Build & Size Check
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile
+      - name: Build widget CDN bundle
+        working-directory: packages/widget
+        run: pnpm build:cdn
+      - name: Check widget bundle size (< 50 KB gzipped)
+        working-directory: packages/widget
+        run: pnpm check-size
+      - name: Upload CDN bundle artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: widget-cdn-bundle
+          path: packages/widget/dist/cdn/
+          retention-days: 7

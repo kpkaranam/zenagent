@@ -3,14 +3,15 @@
  *
  * Two build targets:
  *
- * 1. ESM library bundle (`dist/index.mjs` + `dist/index.js`)
+ * 1. ESM/CJS library bundle (`dist/index.mjs` + `dist/index.js`)
  *    — consumed by React host apps that import the widget as a package.
  *    — React is kept as an external peer dependency (not bundled).
  *
- * 2. IIFE embed script (`dist/zenagent-widget.iife.js`)
- *    — a self-contained bundle delivered via CDN `<script>` tag.
+ * 2. IIFE embed script (`dist/cdn/embed.global.js`)
+ *    — a self-contained bundle delivered via CDN <script> tag.
  *    — React IS bundled here so the host page needs no dependencies.
- *    — Target: <50 KB gzipped (architecture constraint).
+ *    — CSS is inlined as a string and injected into the Shadow DOM at runtime.
+ *    — Target: <50 KB gzipped (enforced by scripts/check-size.ts).
  *
  * Build command: `tsup` (reads this file automatically)
  */
@@ -18,33 +19,35 @@
 import { defineConfig } from 'tsup';
 
 export default defineConfig([
-  // --- Library bundle (ESM + CJS) ------------------------------------------
+  // --- Library bundle (ESM + CJS) -------------------------------------------
   {
-    entry: { index: 'src/index.ts' },
+    entry: ['src/index.ts'],
     format: ['esm', 'cjs'],
     dts: true,
     sourcemap: true,
     clean: true,
     external: ['react', 'react-dom', '@zenagent/shared'],
-    // Inline CSS as a string injected at runtime — Sprint 3 will implement
-    // the shadow DOM style injection properly.
     loader: { '.css': 'text' },
     target: 'es2020',
     outDir: 'dist',
   },
 
-  // --- Embed / IIFE bundle --------------------------------------------------
+  // --- Embed / IIFE bundle (CDN self-contained) ------------------------------
   {
-    entry: { 'zenagent-widget.iife': 'src/core/embed.ts' },
+    entry: ['src/core/embed.ts'],
     format: ['iife'],
-    globalName: 'ZenAgentWidgetBundle',
-    // Bundle React for the self-contained CDN script.
+    globalName: 'ZenAgent',
+    // Bundle React into the IIFE so the host page needs no dependencies.
     noExternal: ['react', 'react-dom'],
     external: ['@zenagent/shared'],
     sourcemap: false,
     minify: true,
-    loader: { '.css': 'text' },
-    target: 'es2017', // broad browser compatibility for embed script
-    outDir: 'dist',
+    // Broad browser compatibility for embed scripts.
+    target: 'es2017',
+    outDir: 'dist/cdn',
+    // Inline CSS as a string — styles are injected into Shadow DOM at runtime.
+    esbuildOptions(options) {
+      options.loader = { ...options.loader, '.css': 'text' };
+    },
   },
 ]);
