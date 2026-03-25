@@ -10,6 +10,10 @@
  *                              │
  *                              ▼
  *                          disconnected
+ *
+ * Pub/sub pattern: call `subscribe(listener)` to register; the returned
+ * function unsubscribes.  Every state mutation fires all subscribers
+ * synchronously with a new state snapshot.
  */
 
 import type { Message } from '@zenagent/shared';
@@ -26,6 +30,12 @@ export type ConnectionStatus =
   | 'disconnected'
   | 'error';
 
+/**
+ * A message as stored inside the widget.
+ * Matches @zenagent/shared `Message` shape; aliased here for clarity.
+ */
+export type WidgetMessage = Message;
+
 /** Complete widget state snapshot. */
 export interface WidgetState {
   /** Whether the chat window is visible. */
@@ -35,7 +45,7 @@ export interface WidgetState {
   /** Current connection status. */
   connectionStatus: ConnectionStatus;
   /** Ordered list of messages in the active conversation. */
-  messages: Message[];
+  messages: WidgetMessage[];
   /** Active conversation ID, set after the first message is sent. */
   conversationId: string | null;
   /** Number of messages the user has not yet seen (while the window is closed). */
@@ -70,12 +80,14 @@ export const INITIAL_STATE: WidgetState = {
  * Usage:
  * ```ts
  * const store = createWidgetStore();
- * store.subscribe((state) => renderWidget(state));
- * store.setOpen(true);
+ * const unsubscribe = store.subscribe((state) => renderWidget(state));
+ * store.open();
+ * // ...later...
+ * unsubscribe();
  * ```
  */
 export function createWidgetStore(initial: WidgetState = INITIAL_STATE) {
-  let state: WidgetState = { ...initial };
+  let state: WidgetState = { ...initial, messages: [...initial.messages] };
   const listeners = new Set<Listener>();
 
   function notify(): void {
@@ -88,46 +100,106 @@ export function createWidgetStore(initial: WidgetState = INITIAL_STATE) {
   }
 
   return {
+    // -------------------------------------------------------------------------
+    // Read
+    // -------------------------------------------------------------------------
+
     /** Read the current state snapshot (synchronous). */
     getState(): WidgetState {
       return state;
     },
 
-    /** Register a listener that fires whenever state changes. */
+    /** Register a listener that fires whenever state changes. Returns unsubscribe fn. */
     subscribe(listener: Listener): () => void {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
 
-    // -- Actions -------------------------------------------------------------
+    // -------------------------------------------------------------------------
+    // Window actions
+    // -------------------------------------------------------------------------
 
-    setOpen(isOpen: boolean): void {
-      update({
-        isOpen,
-        // Clear unread count when the window is opened.
-        unreadCount: isOpen ? 0 : state.unreadCount,
-      });
+    /** Open the chat window and clear unread count. */
+    open(): void {
+      update({ isOpen: true, unreadCount: 0 });
     },
 
-    setTyping(isTyping: boolean): void {
-      update({ isTyping });
+    /** Close the chat window. */
+    close(): void {
+      update({ isOpen: false });
     },
 
-    setConnectionStatus(connectionStatus: ConnectionStatus, errorMessage?: string): void {
-      update({
-        connectionStatus,
-        errorMessage: errorMessage ?? (connectionStatus === 'error' ? state.errorMessage : null),
-      });
+    /** Toggle the chat window open/closed. */
+    toggle(): void {
+      if (state.isOpen) {
+        update({ isOpen: false });
+      } else {
+        update({ isOpen: true, unreadCount: 0 });
+      }
     },
 
-    setConversationId(conversationId: string): void {
-      update({ conversationId });
+    // -------------------------------------------------------------------------
+    // Message actions
+    // -------------------------------------------------------------------------
+
+    /**
+     * Append a user message to the message list.
+     * Generates a temporary ID if none supplied.
+     */
+    addUserMessage(content: string, id?: string): void {
+      const message: WidgetMessage = {
+        id: id ?? `user-${Date.now()}`,
+        conversationId: state.conversationId ?? '',
+        role: 'user',
+        content,
+        createdAt: new Date().toISOString(),
+      };
+      update({ messages: [...state.messages, message] });
     },
 
-    addMessage(message: Message): void {
+    /**
+     * Append an assistant message to the message list.
+     * Increments unreadCount when the window is closed.
+     */
+    addAssistantMessage(
+      content: string,
+      toolCalls?: Message['toolCalls'],
+      id?: string,
+    ): void {
+      const message: WidgetMessage = {
+        id: id ?? `assistant-${Date.now()}`,
+        conversationId: state.conversationId ?? '',
+        role: 'assistant',
+        content,
+        ...(toolCalls && { toolCalls }),
+        createdAt: new Date().toISOString(),
+      };
       update({
         messages: [...state.messages, message],
-        // Increment unread count for assistant messages received while closed.
+        unreadCount: state.isOpen ? state.unreadCount : state.unreadCount + 1,
+      });
+    },
+
+    /**
+     * Append text to the last message in the list.
+     * Used during streaming to accumulate chunks incrementally.
+     * No-op if there are no messages.
+     */
+    appendToLastMessage(content: string): void {
+      if (state.messages.length === 0) return;
+      const messages = [...state.messages];
+      const last = messages[messages.length - 1];
+      messages[messages.length - 1] = { ...last, content: last.content + content };
+      update({ messages });
+    },
+
+    /**
+     * Append a raw Message object (e.g. from the connection layer).
+     * Increments unreadCount for assistant messages received while closed.
+     */
+    addMessage(message: WidgetMessage): void {
+      update({
+        messages: [...state.messages, message],
         unreadCount:
           !state.isOpen && message.role === 'assistant'
             ? state.unreadCount + 1
@@ -135,8 +207,84 @@ export function createWidgetStore(initial: WidgetState = INITIAL_STATE) {
       });
     },
 
+    // -------------------------------------------------------------------------
+    // Status actions
+    // -------------------------------------------------------------------------
+
+    /** Update the typing indicator. */
+    setTyping(isTyping: boolean): void {
+      update({ isTyping });
+    },
+
+    /**
+     * Update the connection state.
+     * Optionally set an error message when transitioning to 'error'.
+     */
+    setConnectionState(connectionStatus: ConnectionStatus, errorMessage?: string): void {
+      update({
+        connectionStatus,
+        errorMessage:
+          errorMessage !== undefined
+            ? errorMessage
+            : connectionStatus === 'error'
+              ? state.errorMessage
+              : null,
+      });
+    },
+
+    /**
+     * @deprecated Prefer setConnectionState.  Kept for backward compat.
+     */
+    setConnectionStatus(connectionStatus: ConnectionStatus, errorMessage?: string): void {
+      update({
+        connectionStatus,
+        errorMessage:
+          errorMessage !== undefined
+            ? errorMessage
+            : connectionStatus === 'error'
+              ? state.errorMessage
+              : null,
+      });
+    },
+
+    /** Set the active conversation ID. */
+    setConversationId(conversationId: string): void {
+      update({ conversationId });
+    },
+
+    /** Set or clear the error message. */
+    setError(error: string | null): void {
+      update({
+        errorMessage: error,
+        connectionStatus: error !== null ? 'error' : state.connectionStatus,
+      });
+    },
+
+    // -------------------------------------------------------------------------
+    // Utility
+    // -------------------------------------------------------------------------
+
+    /** Clear all messages from the conversation. */
+    clearMessages(): void {
+      update({ messages: [] });
+    },
+
+    /** Reset the unread count to zero. */
+    markAllRead(): void {
+      update({ unreadCount: 0 });
+    },
+
+    /** Reset to initial state. */
     reset(): void {
-      update({ ...INITIAL_STATE });
+      update({ ...INITIAL_STATE, messages: [] });
+    },
+
+    // compat: expose setOpen for WidgetRoot
+    setOpen(isOpen: boolean): void {
+      update({
+        isOpen,
+        unreadCount: isOpen ? 0 : state.unreadCount,
+      });
     },
   };
 }
