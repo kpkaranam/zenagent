@@ -1,116 +1,208 @@
-import {
-  Controller,
-  Get,
-  Post,
-  Delete,
-  Param,
-  Body,
-  UseGuards,
-  HttpCode,
-  HttpStatus,
-} from '@nestjs/common';
-import { AuthGuard } from '../../common/guards/auth.guard.js';
-import { CurrentUser, AuthenticatedUser } from '../../common/decorators/current-user.decorator.js';
-import { KnowledgeBaseService } from './knowledge-base.service.js';
-
 /**
  * KnowledgeBase controller.
  *
  * Routes (relative to global /v1 prefix):
- *   POST   /agents/:agentId/knowledge-base               - Create knowledge base
- *   GET    /agents/:agentId/knowledge-base               - Get knowledge base details
+ *   POST   /knowledge-bases                              - Create knowledge base
+ *   GET    /knowledge-bases                              - List KBs (optional ?agentId=)
+ *   GET    /knowledge-bases/:id                          - Get knowledge base
+ *   PATCH  /knowledge-bases/:id                          - Update knowledge base
+ *   DELETE /knowledge-bases/:id                          - Delete KB + documents + chunks
+ *
  *   POST   /knowledge-bases/:id/documents                - Upload document (multipart)
- *   GET    /knowledge-bases/:id/documents                - List documents
- *   DELETE /knowledge-bases/:id/documents/:docId         - Delete document and chunks
- *   POST   /knowledge-bases/:id/documents/:docId/reindex - Re-index a document
- *   POST   /knowledge-bases/:id/query                    - Semantic search
+ *   GET    /knowledge-bases/:id/documents                - List documents in KB
+ *   GET    /knowledge-bases/:id/documents/:docId         - Get document metadata
+ *   DELETE /knowledge-bases/:id/documents/:docId         - Delete document + chunks
  */
-@Controller()
+import {
+  Controller,
+  Get,
+  Post,
+  Patch,
+  Delete,
+  Param,
+  Body,
+  Query,
+  UseGuards,
+  HttpCode,
+  HttpStatus,
+  Req,
+  BadRequestException,
+} from '@nestjs/common';
+import type { FastifyRequest } from 'fastify';
+import { AuthGuard } from '../../common/guards/auth.guard.js';
+import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
+import type { RequestAuth } from '../../common/decorators/current-user.decorator.js';
+import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
+import { KnowledgeBaseService } from './knowledge-base.service.js';
+import {
+  UpdateKnowledgeBaseDtoSchema,
+  ListKnowledgeBasesQueryDtoSchema,
+  CreateKnowledgeBaseWithAgentDtoSchema,
+} from './knowledge-base.dto.js';
+import type {
+  CreateKnowledgeBaseWithAgentDto,
+  UpdateKnowledgeBaseDto,
+  ListKnowledgeBasesQueryDto,
+} from './knowledge-base.dto.js';
+
+@Controller('knowledge-bases')
 @UseGuards(AuthGuard)
 export class KnowledgeBaseController {
   constructor(private readonly knowledgeBaseService: KnowledgeBaseService) {}
 
-  /** POST /v1/agents/:agentId/knowledge-base */
-  @Post('agents/:agentId/knowledge-base')
+  // -------------------------------------------------------------------------
+  // Knowledge base CRUD
+  // -------------------------------------------------------------------------
+
+  /**
+   * POST /v1/knowledge-bases
+   * Create a new knowledge base.
+   * Body: { agentId, name, embeddingModel?, chunkSize?, chunkOverlap? }
+   */
+  @Post()
   @HttpCode(HttpStatus.CREATED)
-  async createKnowledgeBase(
-    @Param('agentId') agentId: string,
-    @CurrentUser() user: AuthenticatedUser,
-    @Body() body: { name: string; embeddingModel?: string },
+  async create(
+    @CurrentUser() auth: RequestAuth,
+    @Body(new ZodValidationPipe(CreateKnowledgeBaseWithAgentDtoSchema))
+    body: CreateKnowledgeBaseWithAgentDto,
   ) {
-    // TODO: implement
-    return {
-      id: 'stub-kb-id',
-      agentId,
-      workspaceId: user.workspaceId,
-      name: body.name,
-      embeddingModel: body.embeddingModel ?? 'text-embedding-3-small',
-      totalDocuments: 0,
-      totalChunks: 0,
-      createdAt: new Date().toISOString(),
-    };
+    return this.knowledgeBaseService.createKnowledgeBase(
+      body.agentId,
+      auth.workspaceId!,
+      body,
+    );
   }
 
-  /** GET /v1/agents/:agentId/knowledge-base */
-  @Get('agents/:agentId/knowledge-base')
-  async getKnowledgeBase(@Param('agentId') agentId: string) {
-    // TODO: implement
-    return { agentId };
+  /**
+   * GET /v1/knowledge-bases
+   * List knowledge bases for the authenticated workspace.
+   * Optional query: ?agentId=<uuid>
+   */
+  @Get()
+  async list(
+    @CurrentUser() auth: RequestAuth,
+    @Query(new ZodValidationPipe(ListKnowledgeBasesQueryDtoSchema)) query: ListKnowledgeBasesQueryDto,
+  ) {
+    const data = await this.knowledgeBaseService.listKnowledgeBases(
+      auth.workspaceId!,
+      { agentId: query.agentId },
+    );
+    return { data };
   }
 
-  /** POST /v1/knowledge-bases/:id/documents */
-  @Post('knowledge-bases/:id/documents')
+  /**
+   * GET /v1/knowledge-bases/:id
+   * Get a single knowledge base by ID.
+   */
+  @Get(':id')
+  async getById(@Param('id') id: string, @CurrentUser() auth: RequestAuth) {
+    return this.knowledgeBaseService.getKnowledgeBase(id, auth.workspaceId!);
+  }
+
+  /**
+   * PATCH /v1/knowledge-bases/:id
+   * Update name and/or chunking settings of a knowledge base.
+   */
+  @Patch(':id')
+  async update(
+    @Param('id') id: string,
+    @CurrentUser() auth: RequestAuth,
+    @Body(new ZodValidationPipe(UpdateKnowledgeBaseDtoSchema)) body: UpdateKnowledgeBaseDto,
+  ) {
+    return this.knowledgeBaseService.updateKnowledgeBase(id, auth.workspaceId!, body);
+  }
+
+  /**
+   * DELETE /v1/knowledge-bases/:id
+   * Delete a knowledge base and all its documents and chunks.
+   */
+  @Delete(':id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async remove(@Param('id') id: string, @CurrentUser() auth: RequestAuth): Promise<void> {
+    await this.knowledgeBaseService.deleteKnowledgeBase(id, auth.workspaceId!);
+  }
+
+  // -------------------------------------------------------------------------
+  // Document management
+  // -------------------------------------------------------------------------
+
+  /**
+   * POST /v1/knowledge-bases/:id/documents
+   * Upload a document to the knowledge base (multipart/form-data).
+   * Field name: `file` (binary).
+   */
+  @Post(':id/documents')
   @HttpCode(HttpStatus.ACCEPTED)
   async uploadDocument(
     @Param('id') id: string,
-    @Body() body: Record<string, unknown>,
+    @CurrentUser() auth: RequestAuth,
+    @Req() req: FastifyRequest,
   ) {
-    // TODO: implement — parse multipart, upload to S3, enqueue ingestion job
-    void body;
-    return {
-      id: 'stub-doc-id',
-      knowledgeBaseId: id,
-      name: 'stub-document.pdf',
-      status: 'processing',
-      createdAt: new Date().toISOString(),
-    };
+    // Fastify multipart: iterate parts to find the file field
+    if (!req.isMultipart()) {
+      throw new BadRequestException('Request must be multipart/form-data');
+    }
+
+    const parts = req.parts();
+    let filePart: {
+      filename: string;
+      mimetype: string;
+      toBuffer: () => Promise<Buffer>;
+    } | null = null;
+
+    for await (const part of parts) {
+      if (part.type === 'file' && part.fieldname === 'file') {
+        filePart = part as typeof filePart;
+        break;
+      }
+    }
+
+    if (!filePart) {
+      throw new BadRequestException('Missing required file field "file" in multipart body');
+    }
+
+    const buffer = await filePart.toBuffer();
+
+    return this.knowledgeBaseService.uploadDocument(id, auth.workspaceId!, {
+      buffer,
+      originalName: filePart.filename,
+      mimeType: filePart.mimetype,
+      size: buffer.length,
+    });
   }
 
-  /** GET /v1/knowledge-bases/:id/documents */
-  @Get('knowledge-bases/:id/documents')
-  async listDocuments(@Param('id') id: string) {
-    // TODO: implement
-    return { data: [], knowledgeBaseId: id };
+  /**
+   * GET /v1/knowledge-bases/:id/documents
+   * List all documents in a knowledge base.
+   */
+  @Get(':id/documents')
+  async listDocuments(@Param('id') id: string, @CurrentUser() auth: RequestAuth) {
+    const data = await this.knowledgeBaseService.listDocuments(id, auth.workspaceId!);
+    return { data };
   }
 
-  /** DELETE /v1/knowledge-bases/:id/documents/:docId */
-  @Delete('knowledge-bases/:id/documents/:docId')
+  /**
+   * GET /v1/knowledge-bases/:id/documents/:docId
+   * Get metadata for a single document.
+   */
+  @Get(':id/documents/:docId')
+  async getDocument(
+    @Param('docId') docId: string,
+    @CurrentUser() auth: RequestAuth,
+  ) {
+    return this.knowledgeBaseService.getDocument(docId, auth.workspaceId!);
+  }
+
+  /**
+   * DELETE /v1/knowledge-bases/:id/documents/:docId
+   * Delete a document, its chunks, and the stored file.
+   */
+  @Delete(':id/documents/:docId')
   @HttpCode(HttpStatus.NO_CONTENT)
   async deleteDocument(
-    @Param('id') _id: string,
-    @Param('docId') _docId: string,
-  ) {
-    // TODO: implement — delete document, chunks, and S3 object
-  }
-
-  /** POST /v1/knowledge-bases/:id/documents/:docId/reindex */
-  @Post('knowledge-bases/:id/documents/:docId/reindex')
-  @HttpCode(HttpStatus.ACCEPTED)
-  async reindexDocument(
-    @Param('id') id: string,
     @Param('docId') docId: string,
-  ) {
-    // TODO: implement — re-enqueue the document for chunking and embedding
-    return { knowledgeBaseId: id, documentId: docId, status: 'processing' };
-  }
-
-  /** POST /v1/knowledge-bases/:id/query */
-  @Post('knowledge-bases/:id/query')
-  async query(
-    @Param('id') id: string,
-    @Body() body: { query: string; topK?: number },
-  ) {
-    // TODO: implement — embed query, perform pgvector cosine similarity search
-    return { knowledgeBaseId: id, query: body.query, results: [] };
+    @CurrentUser() auth: RequestAuth,
+  ): Promise<void> {
+    await this.knowledgeBaseService.deleteDocument(docId, auth.workspaceId!);
   }
 }
