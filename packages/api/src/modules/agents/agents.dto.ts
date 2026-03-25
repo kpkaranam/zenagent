@@ -112,3 +112,41 @@ export const ListAgentsQueryDtoSchema = z.object({
 });
 
 export type ListAgentsQueryDto = z.infer<typeof ListAgentsQueryDtoSchema>;
+
+// ---------------------------------------------------------------------------
+// DeployAgentDto
+// ---------------------------------------------------------------------------
+
+export const DeployAgentDtoSchema = z.object({
+  versionId: z.string().uuid('versionId must be a valid UUID').optional(),
+  commitMessage: z
+    .string()
+    .max(500, 'commitMessage must be at most 500 characters')
+    .optional(),
+});
+
+export type DeployAgentDto = z.infer<typeof DeployAgentDtoSchema>;
+
+// ---------------------------------------------------------------------------
+// RollbackAgentDto
+// ---------------------------------------------------------------------------
+
+export const RollbackAgentDtoSchema = z.object({
+  version: z
+    .number({ required_error: 'version is required' })
+    .int('version must be an integer')
+    .positive('version must be a positive integer'),
+});
+
+export type RollbackAgentDto = z.infer<typeof RollbackAgentDtoSchema>;
+
+// ---------------------------------------------------------------------------
+// DeploymentHistoryQueryDto
+// ---------------------------------------------------------------------------
+
+export const DeploymentHistoryQueryDtoSchema = z.object({
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+  offset: z.coerce.number().int().min(0).default(0),
+});
+
+export type DeploymentHistoryQueryDto = z.infer<typeof DeploymentHistoryQueryDtoSchema>;

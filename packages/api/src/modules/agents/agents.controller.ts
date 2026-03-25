@@ -16,15 +16,22 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
 import type { RequestAuth } from '../../common/decorators/current-user.decorator.js';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 import { AgentsService } from './agents.service.js';
+import { DeployService } from './deploy.service.js';
 import {
   CreateAgentDtoSchema,
   UpdateAgentDtoSchema,
   ListAgentsQueryDtoSchema,
+  DeployAgentDtoSchema,
+  RollbackAgentDtoSchema,
+  DeploymentHistoryQueryDtoSchema,
 } from './agents.dto.js';
 import type {
   CreateAgentDto,
   UpdateAgentDto,
   ListAgentsQueryDto,
+  DeployAgentDto,
+  RollbackAgentDto,
+  DeploymentHistoryQueryDto,
 } from './agents.dto.js';
 
 /**
@@ -39,11 +46,18 @@ import type {
  *   GET    /agents/:id/versions                          - List all versions
  *   GET    /agents/:id/versions/:versionId               - Get specific version
  *   POST   /agents/:id/versions/:versionId/activate      - Activate a version
+ *   POST   /agents/:id/deploy                            - Deploy agent (optionally a specific version)
+ *   POST   /agents/:id/rollback                          - Rollback to a previous version
+ *   GET    /agents/:id/deployment                        - Get deployment status
+ *   GET    /agents/:id/deployment/history                - Get deployment history
  */
 @Controller('agents')
 @UseGuards(AuthGuard)
 export class AgentsController {
-  constructor(private readonly agentsService: AgentsService) {}
+  constructor(
+    private readonly agentsService: AgentsService,
+    private readonly deployService: DeployService,
+  ) {}
 
   /**
    * POST /v1/agents
@@ -154,5 +168,70 @@ export class AgentsController {
       auth.userId,
     );
     return agent;
+  }
+
+  // ─── Deployment endpoints ─────────────────────────────────────────────────
+
+  /**
+   * POST /v1/agents/:id/deploy
+   * Deploy an agent version.  Defaults to the latest version unless versionId
+   * is provided in the request body.
+   */
+  @Post(':id/deploy')
+  @HttpCode(HttpStatus.OK)
+  async deploy(
+    @Param('id') id: string,
+    @CurrentUser() auth: RequestAuth,
+    @Body(new ZodValidationPipe(DeployAgentDtoSchema)) body: DeployAgentDto,
+  ) {
+    return this.deployService.deploy(id, auth.workspaceId!, auth.userId, {
+      versionId: body.versionId,
+      commitMessage: body.commitMessage,
+    });
+  }
+
+  /**
+   * POST /v1/agents/:id/rollback
+   * Roll back an agent to a specific version number.
+   */
+  @Post(':id/rollback')
+  @HttpCode(HttpStatus.OK)
+  async rollback(
+    @Param('id') id: string,
+    @CurrentUser() auth: RequestAuth,
+    @Body(new ZodValidationPipe(RollbackAgentDtoSchema)) body: RollbackAgentDto,
+  ) {
+    return this.deployService.rollback(id, auth.workspaceId!, auth.userId, body.version);
+  }
+
+  /**
+   * GET /v1/agents/:id/deployment
+   * Get the current deployment status of an agent.
+   */
+  @Get(':id/deployment')
+  async getDeploymentStatus(
+    @Param('id') id: string,
+    @CurrentUser() auth: RequestAuth,
+  ) {
+    return this.deployService.getDeploymentStatus(id, auth.workspaceId!);
+  }
+
+  /**
+   * GET /v1/agents/:id/deployment/history
+   * Get the deployment history for an agent, newest first.
+   * Supports query params: limit, offset.
+   */
+  @Get(':id/deployment/history')
+  async getDeploymentHistory(
+    @Param('id') id: string,
+    @CurrentUser() auth: RequestAuth,
+    @Query(new ZodValidationPipe(DeploymentHistoryQueryDtoSchema))
+    query: DeploymentHistoryQueryDto,
+  ) {
+    const history = await this.deployService.getDeploymentHistory(id, auth.workspaceId!, {
+      limit: query.limit,
+      offset: query.offset,
+    });
+    return { data: history };
   }
 }
