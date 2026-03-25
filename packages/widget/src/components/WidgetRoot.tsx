@@ -1,13 +1,11 @@
 /**
  * WidgetRoot — Top-level React component rendered inside the Shadow DOM.
  *
- * Receives live `state` and `store`/`connection` references from `embed.ts`
- * and composes <ChatBubble> + <ChatWindow> based on the current widget state.
- *
- * Sprint 3 will:
- *  - Call `connection.connect()` on first open.
- *  - Wire `onSend` through the ConnectionManager.
- *  - Inject the scoped CSS stylesheet into the shadow root.
+ * Orchestrates ChatBubble + ChatWindow:
+ *  - Manages open/close toggle state via the store.
+ *  - Connects to the ConnectionManager on first open.
+ *  - Wires onSend through the connection.sendMessage().
+ *  - Injects the scoped CSS stylesheet into the shadow root.
  */
 
 import React, { useEffect, useRef } from 'react';
@@ -40,7 +38,7 @@ export function WidgetRoot({
 }: WidgetRootProps): React.ReactElement {
   const hasConnectedRef = useRef(false);
 
-  // Connect on first open.
+  // Initiate connection on first open
   useEffect(() => {
     if (state.isOpen && !hasConnectedRef.current) {
       hasConnectedRef.current = true;
@@ -57,13 +55,12 @@ export function WidgetRoot({
   }
 
   function handleSend(content: string): void {
-    // Sprint 3: send through connection manager and optimistically add message.
     connection.sendMessage(content);
   }
 
   return (
     <>
-      {/* Chat window (rendered only when open) */}
+      {/* Chat window rendered only when open */}
       {state.isOpen && (
         <ChatWindow
           config={config}
@@ -74,7 +71,7 @@ export function WidgetRoot({
         />
       )}
 
-      {/* Floating chat bubble (always visible) */}
+      {/* Floating chat bubble — always visible */}
       <ChatBubble
         position={config.position}
         primaryColor={config.theme.primaryColor}

@@ -2,17 +2,15 @@
  * Scoped widget styles.
  *
  * These styles are injected into the Shadow DOM root created by embed.ts,
- * so they are fully isolated from host-page CSS.  No selectors here will
+ * so they are fully isolated from host-page CSS. No selectors here will
  * leak out, and no host-page selectors will bleed in.
  *
- * Sprint 3 will:
- *  - Add keyframe animations for bubble pop and window slide-up.
- *  - Add theme CSS custom properties driven by WidgetConfig.theme.
- *  - Add syntax highlighting styles for code blocks.
- *
- * NOTE: class names here are referenced only from React component inline
- * styles (for now).  Sprint 3 will switch to CSS Modules or Linaria for
- * zero-runtime CSS-in-JS inside the shadow DOM.
+ * CSS custom properties (theming):
+ *   --zen-primary  : #0066FF  — bubble, send button, user messages
+ *   --zen-bg       : #FFFFFF  — chat window / input background
+ *   --zen-text     : #1A1A1A  — primary text
+ *   --zen-border   : #E5E5E5  — dividers
+ *   --zen-radius   : 12px     — border-radius base
  */
 
 /* ============================================================
@@ -24,7 +22,7 @@
     Arial, sans-serif;
   font-size: 16px;
   line-height: 1.5;
-  color: #111827;
+  color: var(--zen-text, #1a1a1a);
   box-sizing: border-box;
 }
 
@@ -32,6 +30,98 @@
 *::before,
 *::after {
   box-sizing: inherit;
+}
+
+/* ============================================================
+   CSS Custom Properties (light mode defaults)
+   ============================================================ */
+:host {
+  --zen-primary: #0066ff;
+  --zen-bg: #ffffff;
+  --zen-text: #1a1a1a;
+  --zen-border: #e5e5e5;
+  --zen-radius: 12px;
+  --zen-shadow-sm: 0 4px 12px rgba(0, 0, 0, 0.2);
+  --zen-shadow-md: 0 8px 32px rgba(0, 0, 0, 0.18);
+  --zen-msg-user-bg: var(--zen-primary);
+  --zen-msg-assistant-bg: #f3f4f6;
+  --zen-msg-assistant-text: #111827;
+}
+
+/* ============================================================
+   Dark mode
+   ============================================================ */
+@media (prefers-color-scheme: dark) {
+  :host {
+    --zen-bg: #1e1e2e;
+    --zen-text: #e2e2f0;
+    --zen-border: #3a3a4a;
+    --zen-msg-assistant-bg: #2a2a3e;
+    --zen-msg-assistant-text: #e2e2f0;
+    --zen-shadow-sm: 0 4px 12px rgba(0, 0, 0, 0.5);
+    --zen-shadow-md: 0 8px 32px rgba(0, 0, 0, 0.45);
+  }
+
+  .zen-input-bar__textarea {
+    background-color: #2a2a3e;
+    color: #e2e2f0;
+    border-color: #3a3a4a;
+  }
+
+  .zen-input-bar__textarea:disabled {
+    background-color: #252535;
+  }
+
+  .zen-input-bar__textarea:focus {
+    border-color: var(--zen-primary);
+  }
+
+  .zen-input-bar {
+    background-color: var(--zen-bg);
+    border-top-color: var(--zen-border);
+  }
+
+  .zen-messages__empty {
+    color: #9ca3af;
+  }
+
+  .zen-message-bubble--assistant {
+    background-color: var(--zen-msg-assistant-bg);
+    color: var(--zen-msg-assistant-text);
+  }
+}
+
+/* ============================================================
+   Keyframe animations
+   ============================================================ */
+@keyframes zen-slide-up {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes zen-bounce {
+  0%,
+  80%,
+  100% {
+    transform: scale(0.8);
+    opacity: 0.5;
+  }
+  40% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes zen-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 /* ============================================================
@@ -49,10 +139,11 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+  box-shadow: var(--zen-shadow-sm);
   z-index: 9998;
   transition: transform 0.2s ease, box-shadow 0.2s ease;
   outline: none;
+  color: #ffffff;
 }
 
 .zen-bubble:hover {
@@ -62,6 +153,11 @@
 
 .zen-bubble:active {
   transform: scale(0.96);
+}
+
+.zen-bubble:focus-visible {
+  outline: 3px solid rgba(255, 255, 255, 0.7);
+  outline-offset: 2px;
 }
 
 .zen-bubble--left {
@@ -85,6 +181,7 @@
   justify-content: center;
   padding: 0 5px;
   pointer-events: none;
+  box-sizing: border-box;
 }
 
 /* ============================================================
@@ -94,38 +191,24 @@
   position: fixed;
   bottom: 96px;
   right: 24px;
-  width: 380px;
+  width: 400px;
   max-width: calc(100vw - 48px);
-  height: 560px;
+  height: 600px;
   max-height: calc(100vh - 120px);
-  border-radius: 16px;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.18);
-  background-color: #ffffff;
+  border-radius: var(--zen-radius, 12px);
+  box-shadow: var(--zen-shadow-md);
+  background-color: var(--zen-bg, #ffffff);
+  color: var(--zen-text, #1a1a1a);
   display: flex;
   flex-direction: column;
   overflow: hidden;
   z-index: 9997;
+  animation: zen-slide-up 0.22s ease-out both;
 }
 
 .zen-window--left {
   right: unset;
   left: 24px;
-}
-
-/* Sprint 3: slide-up entrance animation */
-@keyframes zen-slide-up {
-  from {
-    opacity: 0;
-    transform: translateY(16px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.zen-window--animate {
-  animation: zen-slide-up 0.22s ease-out both;
 }
 
 /* ============================================================
@@ -134,8 +217,8 @@
 .zen-header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 14px 16px;
+  gap: 10px;
+  padding: 12px 14px;
   flex-shrink: 0;
 }
 
@@ -150,12 +233,12 @@
   color: #ffffff;
 }
 
+.zen-header__action,
 .zen-header__close {
   background: transparent;
   border: none;
   cursor: pointer;
   color: #ffffff;
-  font-size: 18px;
   line-height: 1;
   padding: 4px;
   border-radius: 4px;
@@ -163,10 +246,20 @@
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  opacity: 0.85;
+  transition: background-color 0.15s ease, opacity 0.15s ease;
 }
 
+.zen-header__action:hover,
 .zen-header__close:hover {
   background-color: rgba(255, 255, 255, 0.2);
+  opacity: 1;
+}
+
+.zen-header__action:focus-visible,
+.zen-header__close:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.7);
+  outline-offset: 1px;
 }
 
 /* ============================================================
@@ -190,21 +283,28 @@
   border-radius: 2px;
 }
 
+@media (prefers-color-scheme: dark) {
+  .zen-messages::-webkit-scrollbar-thumb {
+    background-color: #4b5563;
+  }
+}
+
 .zen-messages__empty {
   display: flex;
   align-items: center;
   justify-content: center;
   flex: 1;
-  padding: 24px 16px;
+  padding: 32px 20px;
   color: #6b7280;
   font-size: 14px;
   text-align: center;
   font-style: italic;
+  line-height: 1.6;
 }
 
 .zen-message-row {
   display: flex;
-  margin-bottom: 8px;
+  margin-bottom: 6px;
   padding: 0 16px;
 }
 
@@ -217,24 +317,30 @@
 }
 
 .zen-message-bubble {
-  max-width: 75%;
+  max-width: 78%;
   padding: 10px 14px;
   font-size: 14px;
-  line-height: 1.5;
+  line-height: 1.55;
   word-break: break-word;
-  white-space: pre-wrap;
 }
 
 .zen-message-bubble--user {
   border-radius: 18px 18px 4px 18px;
-  background-color: #6366f1;
+  background-color: var(--zen-primary, #0066ff);
   color: #ffffff;
 }
 
 .zen-message-bubble--assistant {
   border-radius: 18px 18px 18px 4px;
-  background-color: #f3f4f6;
-  color: #111827;
+  background-color: var(--zen-msg-assistant-bg, #f3f4f6);
+  color: var(--zen-msg-assistant-text, #111827);
+}
+
+.zen-message-time {
+  display: block;
+  font-size: 10px;
+  margin-top: 4px;
+  opacity: 0.65;
 }
 
 /* ============================================================
@@ -244,8 +350,12 @@
   display: flex;
   gap: 4px;
   align-items: center;
-  padding: 12px 16px;
-  max-width: 80px;
+  padding: 10px 14px;
+  max-width: 70px;
+  background-color: var(--zen-msg-assistant-bg, #f3f4f6);
+  border-radius: 18px 18px 18px 4px;
+  margin-left: 16px;
+  margin-bottom: 8px;
 }
 
 .zen-typing__dot {
@@ -256,27 +366,35 @@
   display: inline-block;
 }
 
-/* Sprint 3: bounce keyframe */
-@keyframes zen-bounce {
-  0%, 80%, 100% { transform: scale(0.8); opacity: 0.5; }
-  40%           { transform: scale(1.0); opacity: 1;   }
+.zen-typing__dot:nth-child(1) {
+  animation: zen-bounce 1.2s infinite 0s;
 }
 
-.zen-typing__dot:nth-child(1) { animation: zen-bounce 1.2s infinite 0.0s; }
-.zen-typing__dot:nth-child(2) { animation: zen-bounce 1.2s infinite 0.2s; }
-.zen-typing__dot:nth-child(3) { animation: zen-bounce 1.2s infinite 0.4s; }
+.zen-typing__dot:nth-child(2) {
+  animation: zen-bounce 1.2s infinite 0.2s;
+}
+
+.zen-typing__dot:nth-child(3) {
+  animation: zen-bounce 1.2s infinite 0.4s;
+}
 
 /* ============================================================
    Input Bar
    ============================================================ */
 .zen-input-bar {
   display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 14px 12px;
+  border-top: 1px solid var(--zen-border, #e5e5e5);
+  background-color: var(--zen-bg, #ffffff);
+  flex-shrink: 0;
+}
+
+.zen-input-bar__row {
+  display: flex;
   align-items: flex-end;
   gap: 8px;
-  padding: 12px 16px;
-  border-top: 1px solid #e5e7eb;
-  background-color: #ffffff;
-  flex-shrink: 0;
 }
 
 .zen-input-bar__textarea {
@@ -292,18 +410,20 @@
   outline: none;
   font-family: inherit;
   min-height: 38px;
-  max-height: 96px;
+  max-height: 112px;
   overflow-y: auto;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .zen-input-bar__textarea:focus {
-  border-color: #6366f1;
-  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.15);
+  border-color: var(--zen-primary, #0066ff);
+  box-shadow: 0 0 0 3px rgba(0, 102, 255, 0.15);
 }
 
 .zen-input-bar__textarea:disabled {
   background-color: #f9fafb;
   cursor: not-allowed;
+  color: #9ca3af;
 }
 
 .zen-input-bar__btn {
@@ -318,9 +438,8 @@
   justify-content: center;
   background-color: transparent;
   color: #9ca3af;
-  font-size: 18px;
   padding: 0;
-  transition: background-color 0.15s ease, color 0.15s ease;
+  transition: background-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
 }
 
 .zen-input-bar__btn:disabled {
@@ -328,13 +447,18 @@
   cursor: not-allowed;
 }
 
+.zen-input-bar__btn:focus-visible {
+  outline: 2px solid var(--zen-primary, #0066ff);
+  outline-offset: 2px;
+}
+
 .zen-input-bar__btn--send {
-  background-color: #6366f1;
+  background-color: var(--zen-primary, #0066ff);
   color: #ffffff;
 }
 
 .zen-input-bar__btn--send:hover:not(:disabled) {
-  background-color: #4f46e5;
+  filter: brightness(0.9);
 }
 
 .zen-input-bar__btn--send:disabled {
@@ -342,8 +466,56 @@
   color: #9ca3af;
 }
 
+.zen-input-bar__char-count {
+  font-size: 11px;
+  text-align: right;
+  padding-right: 4px;
+  color: #9ca3af;
+}
+
+.zen-input-bar__char-count--warning {
+  color: #ef4444;
+}
+
 /* ============================================================
-   Responsive — Mobile full-screen
+   Scroll-to-bottom button
+   ============================================================ */
+.zen-scroll-btn {
+  position: absolute;
+  bottom: 72px;
+  left: 50%;
+  transform: translateX(-50%);
+  background-color: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 20px;
+  padding: 5px 14px;
+  font-size: 12px;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+  color: #374151;
+  white-space: nowrap;
+  z-index: 1;
+  transition: background-color 0.15s ease;
+}
+
+.zen-scroll-btn:hover {
+  background-color: #f9fafb;
+}
+
+@media (prefers-color-scheme: dark) {
+  .zen-scroll-btn {
+    background-color: #2a2a3e;
+    border-color: #3a3a4a;
+    color: #e2e2f0;
+  }
+
+  .zen-scroll-btn:hover {
+    background-color: #35354a;
+  }
+}
+
+/* ============================================================
+   Responsive — Mobile full-screen overlay
    ============================================================ */
 @media (max-width: 480px) {
   .zen-window {
@@ -367,6 +539,7 @@
   }
 
   .zen-bubble--left {
+    right: unset;
     left: 16px;
   }
 }

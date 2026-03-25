@@ -1,16 +1,57 @@
 /**
  * ChatBubble — Floating chat button rendered in the corner of the viewport.
  *
- * Renders a circular button fixed to the specified `position`.  When there
+ * Renders a 56px circular button fixed to the specified `position`. When there
  * are unread messages a numeric badge is overlaid on the top-right edge of
- * the bubble.  Clicking the button toggles the chat window.
+ * the bubble. Clicking the button toggles the chat window.
  *
- * Sprint 3 will add animation (scale + fade) and ARIA live-region
- * announcements for the unread badge.
+ * Accessibility: aria-label, aria-expanded, keyboard focusable.
+ * Animations: smooth scale on hover/active via CSS classes.
  */
 
 import React from 'react';
 import type { WidgetPosition } from '../core/config.js';
+
+// ---------------------------------------------------------------------------
+// Icons (inline SVG — no external dependency)
+// ---------------------------------------------------------------------------
+
+function ChatIcon(): React.ReactElement {
+  return (
+    <svg
+      width="24"
+      height="24"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+    </svg>
+  );
+}
+
+function CloseIcon(): React.ReactElement {
+  return (
+    <svg
+      width="20"
+      height="20"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <line x1="18" y1="6" x2="6" y2="18" />
+      <line x1="6" y1="6" x2="18" y2="18" />
+    </svg>
+  );
+}
 
 // ---------------------------------------------------------------------------
 // Props
@@ -23,7 +64,7 @@ export interface ChatBubbleProps {
   primaryColor: string;
   /** Whether the chat window is currently open. */
   isOpen: boolean;
-  /** Number of unread messages to display as a badge.  0 hides the badge. */
+  /** Number of unread messages to display as a badge. 0 hides the badge. */
   unreadCount: number;
   /** Called when the user clicks the bubble. */
   onClick: () => void;
@@ -57,8 +98,21 @@ export function ChatBubble({
     justifyContent: 'center',
     boxShadow: '0 4px 12px rgba(0,0,0,0.2)',
     zIndex: 9998,
-    transition: 'transform 0.2s ease',
+    transition: 'transform 0.2s ease, box-shadow 0.2s ease',
     outline: 'none',
+    color: '#ffffff',
+    // Hover handled by onMouseEnter/onMouseLeave for shadow DOM compat
+  };
+
+  const [hovered, setHovered] = React.useState(false);
+  const [pressed, setPressed] = React.useState(false);
+
+  const computedStyle: React.CSSProperties = {
+    ...bubbleStyle,
+    transform: pressed ? 'scale(0.96)' : hovered ? 'scale(1.08)' : 'scale(1)',
+    boxShadow: hovered
+      ? '0 6px 18px rgba(0,0,0,0.25)'
+      : '0 4px 12px rgba(0,0,0,0.2)',
   };
 
   const badgeStyle: React.CSSProperties = {
@@ -78,28 +132,37 @@ export function ChatBubble({
     padding: '0 5px',
     lineHeight: 1,
     pointerEvents: 'none',
+    boxSizing: 'border-box' as const,
   };
+
+  const displayCount = unreadCount > 99 ? '99+' : String(unreadCount);
 
   return (
     <button
       type="button"
-      style={bubbleStyle}
+      style={computedStyle}
       onClick={onClick}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => { setHovered(false); setPressed(false); }}
+      onMouseDown={() => setPressed(true)}
+      onMouseUp={() => setPressed(false)}
+      onFocus={() => setHovered(true)}
+      onBlur={() => { setHovered(false); setPressed(false); }}
       aria-label={isOpen ? 'Close chat' : 'Open chat'}
       aria-expanded={isOpen}
+      data-testid="chat-bubble"
+      data-position={position}
     >
-      {/* Icon placeholder — Sprint 3 will use an SVG chat/close icon */}
-      <span
-        style={{ color: '#ffffff', fontSize: '24px', lineHeight: 1, userSelect: 'none' }}
-        aria-hidden="true"
-      >
-        {isOpen ? '✕' : '💬'}
-      </span>
+      {isOpen ? <CloseIcon /> : <ChatIcon />}
 
-      {/* Unread badge */}
+      {/* Unread badge — hidden when window is open */}
       {unreadCount > 0 && !isOpen && (
-        <span style={badgeStyle} aria-label={`${unreadCount} unread messages`}>
-          {unreadCount > 99 ? '99+' : unreadCount}
+        <span
+          style={badgeStyle}
+          aria-label={`${unreadCount} unread message${unreadCount === 1 ? '' : 's'}`}
+          data-testid="unread-badge"
+        >
+          {displayCount}
         </span>
       )}
     </button>

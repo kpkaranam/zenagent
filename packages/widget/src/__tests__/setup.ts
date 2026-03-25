@@ -6,6 +6,7 @@
  * - Provides a clean ResizeObserver stub
  */
 import { vi } from 'vitest';
+import '@testing-library/jest-dom';
 
 // ---------------------------------------------------------------------------
 // crypto.randomUUID polyfill
@@ -59,4 +60,11 @@ if (!globalThis.ResizeObserver) {
 // ---------------------------------------------------------------------------
 if (!globalThis.fetch) {
   (globalThis as typeof globalThis & { fetch: unknown }).fetch = vi.fn();
+}
+
+// ---------------------------------------------------------------------------
+// scrollIntoView polyfill (jsdom doesn't implement it)
+// ---------------------------------------------------------------------------
+if (!Element.prototype.scrollIntoView) {
+  Element.prototype.scrollIntoView = vi.fn();
 }
