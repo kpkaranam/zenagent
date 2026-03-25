@@ -14,6 +14,7 @@ import { LlmGatewayModule } from './modules/llm-gateway/llm-gateway.module.js';
 import { HealthModule } from './modules/health/health.module.js';
 import { AuditModule } from './modules/audit/audit.module.js';
 import { RateLimitGuard } from './common/guards/rate-limit.guard.js';
+import { RuntimeModule } from './runtime/runtime.module.js';
 
 /**
  * Root application module.
@@ -38,6 +39,7 @@ import { RateLimitGuard } from './common/guards/rate-limit.guard.js';
     WorkspacesModule,
     LlmGatewayModule,
     HealthModule,
+    RuntimeModule,
   ],
   providers: [
     {
