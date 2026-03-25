@@ -2,15 +2,37 @@
   "name": "@zenagent/widget",
   "version": "0.0.0",
   "private": true,
+  "description": "ZenAgent embeddable chat widget — renders into Shadow DOM for style isolation",
   "main": "dist/index.js",
+  "module": "dist/index.mjs",
   "types": "dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
   "scripts": {
-    "build": "tsc -b",
+    "build": "tsup",
+    "build:tsc": "tsc -b",
     "test": "vitest run",
     "lint": "eslint src/",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@zenagent/shared": "workspace:*"
+    "@zenagent/shared": "workspace:*",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.1",
+    "@types/react-dom": "^18.3.1",
+    "tsup": "^8.0.0",
+    "vitest": "^2.1.9"
+  },
+  "peerDependencies": {
+    "react": "^18.0.0",
+    "react-dom": "^18.0.0"
+  },
+  "peerDependenciesMeta": {
+    "react": { "optional": false },
+    "react-dom": { "optional": false }
   }
 }
