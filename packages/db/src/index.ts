@@ -1,0 +1,2 @@
+// @zenagent/db
+export {};

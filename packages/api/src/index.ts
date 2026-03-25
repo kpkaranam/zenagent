@@ -1,0 +1,2 @@
+// @zenagent/api
+export {};
