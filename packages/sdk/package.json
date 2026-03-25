@@ -1,8 +1,16 @@
 {
   "name": "@zenagent/sdk",
   "version": "0.0.0",
+  "private": false,
+  "description": "ZenAgent SDK — build, run, and deploy AI agents",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "bin": {
+    "zen": "./bin/zen.js"
+  },
   "scripts": {
     "build": "tsc -b",
     "test": "vitest run",
@@ -11,5 +19,8 @@
   },
   "dependencies": {
     "@zenagent/shared": "workspace:*"
+  },
+  "peerDependencies": {
+    "zod": "^3.23.0"
   }
 }
