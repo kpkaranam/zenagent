@@ -3,11 +3,26 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+// ---------------------------------------------------------------------------
+// Nav item types
+// ---------------------------------------------------------------------------
+
 interface NavItem {
   label: string;
   href: string;
   icon: React.ReactNode;
+  /** If provided, renders sub-nav items when any item in the group is active */
+  subItems?: SubNavItem[];
 }
+
+interface SubNavItem {
+  label: string;
+  href: string;
+}
+
+// ---------------------------------------------------------------------------
+// Nav configuration
+// ---------------------------------------------------------------------------
 
 const NAV_ITEMS: NavItem[] = [
   {
@@ -101,8 +116,18 @@ const NAV_ITEMS: NavItem[] = [
         <circle cx="12" cy="12" r="3" />
       </svg>
     ),
+    subItems: [
+      { label: "General", href: "/settings" },
+      { label: "Team", href: "/settings/team" },
+      { label: "API Keys", href: "/settings/api-keys" },
+      { label: "LLM Keys", href: "/settings/llm-keys" },
+    ],
   },
 ];
+
+// ---------------------------------------------------------------------------
+// Sidebar component
+// ---------------------------------------------------------------------------
 
 export function Sidebar() {
   const pathname = usePathname();
@@ -127,16 +152,17 @@ export function Sidebar() {
 
       {/* Navigation links */}
       <nav className="flex-1 overflow-y-auto px-3 py-4 scrollbar-thin">
-        <ul className="space-y-1" role="list">
+        <ul className="space-y-0.5" role="list">
           {NAV_ITEMS.map((item) => {
             const isActive =
               pathname === item.href || pathname.startsWith(`${item.href}/`);
+            const showSubNav = isActive && item.subItems && item.subItems.length > 0;
 
             return (
               <li key={item.href}>
                 <Link
                   href={item.href}
-                  aria-current={isActive ? "page" : undefined}
+                  aria-current={pathname === item.href ? "page" : undefined}
                   className={[
                     "flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors",
                     isActive
@@ -147,6 +173,35 @@ export function Sidebar() {
                   {item.icon}
                   {item.label}
                 </Link>
+
+                {/* Sub-navigation (shown when parent is active) */}
+                {showSubNav && (
+                  <ul
+                    className="ml-9 mt-0.5 space-y-0.5 border-l border-sidebar-border pl-3"
+                    role="list"
+                    aria-label={`${item.label} sub-navigation`}
+                  >
+                    {item.subItems!.map((sub) => {
+                      const isSubActive = pathname === sub.href;
+                      return (
+                        <li key={sub.href}>
+                          <Link
+                            href={sub.href}
+                            aria-current={isSubActive ? "page" : undefined}
+                            className={[
+                              "block rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
+                              isSubActive
+                                ? "text-foreground"
+                                : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-foreground",
+                            ].join(" ")}
+                          >
+                            {sub.label}
+                          </Link>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
               </li>
             );
           })}
