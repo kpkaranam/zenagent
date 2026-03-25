@@ -69,6 +69,13 @@ vi.mock('fs', () => ({
   },
 }));
 
+// Mock IngestionPipeline so it doesn't try to instantiate DB/storage at import time
+vi.mock('./ingestion/pipeline.js', () => ({
+  IngestionPipeline: class {
+    ingestDocument = vi.fn().mockResolvedValue(undefined);
+  },
+}));
+
 // ─── Shared mock DB builder ───────────────────────────────────────────────────
 
 const createMockQueryChain = (returnValue: unknown) => {
@@ -106,6 +113,7 @@ let mockDb = buildMockDb();
 import { NotFoundException, BadRequestException } from '@nestjs/common';
 import { KnowledgeBaseService } from './knowledge-base.service.js';
 import { StorageService, MAX_FILE_SIZE_BYTES } from './storage.service.js';
+import { IngestionPipeline } from './ingestion/pipeline.js';
 import * as fs from 'fs';
 
 // ─── Test constants ───────────────────────────────────────────────────────────
@@ -153,8 +161,13 @@ const makeDoc = (overrides: Record<string, unknown> = {}) => ({
 
 function buildService() {
   const storageService = new StorageService();
-  const service = new KnowledgeBaseService(storageService);
-  return { service, storageService };
+  // Provide a no-op IngestionPipeline mock so uploadDocument/reindexDocument
+  // tests don't trigger real ingestion or fail due to missing dependencies.
+  const ingestionPipeline = {
+    ingestDocument: vi.fn().mockResolvedValue(undefined),
+  } as unknown as IngestionPipeline;
+  const service = new KnowledgeBaseService(storageService, ingestionPipeline);
+  return { service, storageService, ingestionPipeline };
 }
 
 /**
