@@ -1,0 +1,6 @@
+
+# FISHI framework
+.trees/
+.fishi/logs/
+.env
+.env.local

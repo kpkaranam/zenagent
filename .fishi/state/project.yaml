@@ -1,0 +1,20 @@
+# FISHI Project State
+# Auto-managed by FISHI hooks and agents — edit with care
+project: "ZenAgent"
+description: "Build ZenAgent — an AI agent platform similar to heylua.ai where users can build, deploy, and manage enterprise-grade AI agents. Features: TypeScript-based agent builder, multi-channel deployment (web, Slack, email, WhatsApp), event-driven automation, scheduled tasks, built-in security/compliance, no-code builder for non-technical users, and a marketplace for pre-built agent templates"
+type: greenfield
+
+phase: init
+sprint: 0
+iteration: 0
+
+created: "2026-03-25T10:39:45.499Z"
+updated: "2026-03-25T10:39:45.499Z"
+
+latest-checkpoint: ""
+
+active-tasks: none
+blocked-tasks: none
+
+agents-active: 0
+agents-total: 17

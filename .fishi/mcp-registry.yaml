@@ -1,0 +1,10 @@
+mcp_discovery:
+  detected_services: []
+
+installed_mcps:
+  core:
+    - github
+    - sequential-thinking
+    - context7
+  project: []
+  user: []
