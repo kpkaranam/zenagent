@@ -11,10 +11,14 @@ import {
   LlmConfigPanel,
   ToolConfigPanel,
   MemorySettingsPanel,
+  CodeViewPanel,
+  LivePreviewPanel,
+  DeployDialog,
+  SlackConfigPanel,
 } from "@/components/builder";
-import type { BehaviorSettings } from "@/components/builder";
-import { AgentTestChat } from "@/components/agents/agent-test-chat";
-import { MOCK_AGENTS, MOCK_AGENT_VERSIONS, getActiveVersionConfig } from "@/lib/mock-data";
+import type { BehaviorSettings, DeployConfig } from "@/components/builder";
+import { MOCK_AGENTS, MOCK_KNOWLEDGE_BASES, getActiveVersionConfig } from "@/lib/mock-data";
+import { generateAgentCode, toAgentSlug } from "@/lib/code-generator";
 
 // ---------------------------------------------------------------------------
 // Builder section definitions
@@ -57,8 +61,8 @@ const SECTIONS: Section[] = [
   {
     id: "channels",
     label: "Channels",
-    description: "Deployment channels (web, Slack, email)",
-    isComplete: () => false, // placeholder — channels not yet wired
+    description: "Web widget, Slack, and more",
+    isComplete: () => false,
   },
 ];
 
@@ -157,16 +161,109 @@ function NavItem({ section, active, complete, onClick }: NavItemProps) {
 }
 
 // ---------------------------------------------------------------------------
+// Channels section — web widget + Slack
+// ---------------------------------------------------------------------------
+
+function ChannelsSection({ agentId }: { agentId: string }) {
+  const [webEnabled, setWebEnabled] = useState(false);
+  const [greeting, setGreeting] = useState("");
+  const [primaryColor, setPrimaryColor] = useState("#6366f1");
+
+  return (
+    <div className="space-y-6">
+      {/* Web Widget */}
+      <div className="rounded-lg border border-border">
+        <div className="flex items-center justify-between border-b border-border px-4 py-3">
+          <div className="flex items-center gap-2">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-muted-foreground" aria-hidden="true">
+              <rect width="20" height="14" x="2" y="3" rx="2" />
+              <path d="M8 21h8" />
+              <path d="M12 17v4" />
+            </svg>
+            <span className="text-sm font-semibold text-foreground">Web Widget</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className={cn(
+              "rounded-full border px-2 py-0.5 text-xs font-medium",
+              webEnabled
+                ? "border-transparent bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200"
+                : "border-transparent bg-muted text-muted-foreground"
+            )}>
+              {webEnabled ? "Enabled" : "Disabled"}
+            </span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={webEnabled}
+              aria-label="Toggle web widget"
+              onClick={() => setWebEnabled((v) => !v)}
+              className={cn(
+                "relative inline-flex h-5 w-9 cursor-pointer items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+                webEnabled ? "bg-primary" : "bg-muted"
+              )}
+            >
+              <span className={cn("inline-block h-4 w-4 rounded-full bg-white shadow-sm transition-transform", webEnabled ? "translate-x-4" : "translate-x-0.5")} />
+            </button>
+          </div>
+        </div>
+
+        {webEnabled && (
+          <div className="space-y-4 p-4">
+            <div className="space-y-1.5">
+              <label htmlFor="widget-greeting-builder" className="block text-sm font-medium text-foreground">
+                Greeting message
+              </label>
+              <Input
+                id="widget-greeting-builder"
+                value={greeting}
+                onChange={(e) => setGreeting(e.target.value)}
+                placeholder="Hi! How can I help you today?"
+                maxLength={200}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label htmlFor="widget-color-builder" className="block text-sm font-medium text-foreground">
+                Primary color
+              </label>
+              <div className="flex items-center gap-3">
+                <input
+                  id="widget-color-builder"
+                  type="color"
+                  value={primaryColor}
+                  onChange={(e) => setPrimaryColor(e.target.value)}
+                  className="h-9 w-14 cursor-pointer rounded-md border border-input bg-background p-1"
+                  aria-label="Pick widget primary color"
+                />
+                <span className="font-mono text-sm text-muted-foreground">{primaryColor}</span>
+              </div>
+            </div>
+            <div className="rounded-md border border-dashed border-border bg-muted/30 p-4 text-sm text-muted-foreground">
+              Embed code will be available after deployment.
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Slack */}
+      <div className="rounded-lg border border-border p-4">
+        <SlackConfigPanel agentId={agentId} initialStatus="disconnected" />
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Center panel per section
 // ---------------------------------------------------------------------------
 
 interface CenterPanelProps {
   section: SectionId;
   state: BuilderState;
+  agentId: string;
   onStateChange: (patch: Partial<BuilderState>) => void;
 }
 
-function CenterPanel({ section, state, onStateChange }: CenterPanelProps) {
+function CenterPanel({ section, state, agentId, onStateChange }: CenterPanelProps) {
   const sectionDef = SECTIONS.find((s) => s.id === section);
 
   return (
@@ -209,25 +306,7 @@ function CenterPanel({ section, state, onStateChange }: CenterPanelProps) {
       )}
 
       {section === "channels" && (
-        <div
-          className="flex min-h-48 flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-border text-center"
-          role="status"
-        >
-          <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="text-muted-foreground" aria-hidden="true">
-            <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.15 13a19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 3.07 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
-          </svg>
-          <p className="text-sm font-medium text-foreground">Channels coming soon</p>
-          <p className="max-w-xs text-xs text-muted-foreground">
-            Configure web widget, Slack, email, and WhatsApp channels. Visit the{" "}
-            <Link
-              href="../../channels"
-              className="text-primary underline-offset-2 hover:underline"
-            >
-              Channels tab
-            </Link>{" "}
-            in the agent detail view for now.
-          </p>
-        </div>
+        <ChannelsSection agentId={agentId} />
       )}
     </div>
   );
@@ -245,6 +324,7 @@ export default function BuilderPage({ params }: BuilderPageProps) {
   const { agentId } = use(params);
   const agent = MOCK_AGENTS.find((a) => a.id === agentId);
   const existingConfig = getActiveVersionConfig(agentId);
+  const hasKnowledgeBase = !!MOCK_KNOWLEDGE_BASES[agentId];
 
   const [state, setState] = useState<BuilderState>(() =>
     existingConfig ? configToBuilderState(existingConfig) : defaultState(agent?.name ?? "New Agent")
@@ -255,6 +335,7 @@ export default function BuilderPage({ params }: BuilderPageProps) {
   const [isEditingName, setIsEditingName] = useState(false);
   const [mobileTab, setMobileTab] = useState<MobileTab>("editor");
   const [showCode, setShowCode] = useState(false);
+  const [deployDialogOpen, setDeployDialogOpen] = useState(false);
 
   function patchState(patch: Partial<BuilderState>) {
     setState((prev) => ({ ...prev, ...patch }));
@@ -262,16 +343,11 @@ export default function BuilderPage({ params }: BuilderPageProps) {
 
   function handleSave() {
     setIsSaving(true);
-    // Simulate async save
     setTimeout(() => {
       setIsSaving(false);
       setSaveStatus("saved");
       setTimeout(() => setSaveStatus("idle"), 2000);
     }, 800);
-  }
-
-  function handleDeploy() {
-    handleSave();
   }
 
   const completionMap = Object.fromEntries(
@@ -288,6 +364,16 @@ export default function BuilderPage({ params }: BuilderPageProps) {
     memory: state.memory,
   };
 
+  // Build DeployConfig for the dialog
+  const deployConfig: DeployConfig = {
+    agentName: state.name,
+    llmProvider: state.llm.provider,
+    llmModel: state.llm.model,
+    toolCount: state.tools.filter((t) => t.enabled !== false).length,
+    enabledChannels: [], // channels section not yet persisted to state
+    hasKnowledgeBase,
+  };
+
   const MOBILE_TABS: { id: MobileTab; label: string }[] = [
     { id: "nav", label: "Sections" },
     { id: "editor", label: "Editor" },
@@ -296,6 +382,14 @@ export default function BuilderPage({ params }: BuilderPageProps) {
 
   return (
     <div className="flex h-[calc(100vh-64px)] flex-col overflow-hidden bg-background">
+      {/* Deploy dialog */}
+      <DeployDialog
+        open={deployDialogOpen}
+        onOpenChange={setDeployDialogOpen}
+        config={deployConfig}
+        agentId={agentId}
+      />
+
       {/* ------------------------------------------------------------------ */}
       {/* Top bar                                                             */}
       {/* ------------------------------------------------------------------ */}
@@ -386,8 +480,13 @@ export default function BuilderPage({ params }: BuilderPageProps) {
           {isSaving ? "Saving..." : saveStatus === "saved" ? "Saved" : "Save"}
         </Button>
 
-        {/* Deploy */}
-        <Button type="button" size="sm" onClick={handleDeploy} disabled={isSaving}>
+        {/* Deploy — opens dialog */}
+        <Button
+          type="button"
+          size="sm"
+          onClick={() => setDeployDialogOpen(true)}
+          disabled={isSaving}
+        >
           <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="mr-1.5" aria-hidden="true">
             <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
             <path d="m9 11 3 3L22 4" />
@@ -433,7 +532,6 @@ export default function BuilderPage({ params }: BuilderPageProps) {
           className={cn(
             "flex shrink-0 flex-col border-r border-border bg-muted/20 overflow-y-auto",
             "w-60",
-            /* Mobile: only show when nav tab is active */
             "hidden md:flex",
             mobileTab === "nav" && "flex w-full md:w-60"
           )}
@@ -485,35 +583,33 @@ export default function BuilderPage({ params }: BuilderPageProps) {
         <main
           className={cn(
             "flex-1 overflow-y-auto p-6",
-            /* Mobile: only show when editor tab is active */
             mobileTab !== "editor" ? "hidden md:block" : "block"
           )}
           role="region"
           aria-label="Configuration editor"
         >
           {showCode ? (
-            <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <h2 className="text-xl font-bold text-foreground">Agent Config (JSON)</h2>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    navigator.clipboard.writeText(JSON.stringify(configPreview, null, 2)).catch(() => {});
-                  }}
-                >
-                  Copy
-                </Button>
+            <div className="flex h-[calc(100vh-180px)] flex-col gap-3">
+              <div className="flex shrink-0 items-center justify-between">
+                <div>
+                  <h2 className="text-xl font-bold text-foreground">Generated Code</h2>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    Read-only export of your visual configuration as TypeScript.
+                  </p>
+                </div>
               </div>
-              <pre className="overflow-auto rounded-lg border border-border bg-muted p-4 font-mono text-xs text-foreground/80 whitespace-pre max-h-[calc(100vh-220px)]">
-                {JSON.stringify(configPreview, null, 2)}
-              </pre>
+              <div className="min-h-0 flex-1">
+                <CodeViewPanel
+                  files={generateAgentCode({ agentConfig: configPreview }).files}
+                  agentSlug={toAgentSlug(state.name)}
+                />
+              </div>
             </div>
           ) : (
             <CenterPanel
               section={activeSection}
               state={state}
+              agentId={agentId}
               onStateChange={patchState}
             />
           )}
@@ -524,20 +620,18 @@ export default function BuilderPage({ params }: BuilderPageProps) {
           className={cn(
             "flex shrink-0 flex-col border-l border-border",
             "w-96",
-            /* Mobile: only show when preview tab is active */
             mobileTab !== "preview" ? "hidden md:flex" : "flex w-full md:w-96"
           )}
-          aria-label="Live preview chat"
+          aria-label="Live preview"
         >
-          <div className="shrink-0 border-b border-border px-4 py-3 bg-muted/20">
-            <h3 className="text-sm font-semibold text-foreground">Live Preview</h3>
-            <p className="text-xs text-muted-foreground">
-              Test your agent configuration in real time.
-            </p>
-          </div>
-          <div className="flex-1 overflow-hidden p-3">
-            <AgentTestChat agentName={state.name} compact />
-          </div>
+          <LivePreviewPanel
+            agentName={state.name}
+            systemPrompt={state.systemPrompt}
+            greetingMessage={state.behavior.greetingMessage}
+            llmProvider={state.llm.provider}
+            llmModel={state.llm.model}
+            tools={state.tools}
+          />
         </aside>
       </div>
     </div>
