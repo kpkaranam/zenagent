@@ -95,6 +95,11 @@ const NAV_ITEMS: NavItem[] = [
         <line x1="6" x2="6" y1="20" y2="14" />
       </svg>
     ),
+    subItems: [
+      { label: "Overview", href: "/analytics" },
+      { label: "Conversations", href: "/analytics/conversations" },
+      { label: "Errors", href: "/analytics/errors" },
+    ],
   },
   {
     label: "Settings",
