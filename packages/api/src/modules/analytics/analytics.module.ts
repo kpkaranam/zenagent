@@ -4,7 +4,8 @@ import { AnalyticsService } from './analytics.service.js';
 
 /**
  * Analytics module.
- * Provides aggregate metrics, conversation time-series, and error logs.
+ * Provides aggregate metrics, time-series data, per-agent analytics,
+ * error breakdowns, and conversation statistics.
  */
 @Module({
   controllers: [AnalyticsController],
