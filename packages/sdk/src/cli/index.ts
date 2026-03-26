@@ -132,12 +132,41 @@ export async function runCli(): Promise<void> {
     }
 
     case 'deploy': {
-      await runDeploy({});
+      const entryFlag = flags['entry'] ?? flags['path'];
+      const entry = entryFlag !== undefined && entryFlag !== true
+        ? String(entryFlag)
+        : undefined;
+      const messageFlag = flags['message'];
+      const message = messageFlag !== undefined && messageFlag !== true
+        ? String(messageFlag)
+        : undefined;
+      const envFlag = flags['env'];
+      const env = envFlag !== undefined && envFlag !== true
+        ? String(envFlag)
+        : undefined;
+      await runDeploy({ entry, message, env });
       break;
     }
 
     case 'logs': {
-      await runLogs({});
+      const agentIdFlag = flags['agent-id'];
+      const agentId = agentIdFlag !== undefined && agentIdFlag !== true
+        ? String(agentIdFlag)
+        : undefined;
+      const levelFlag = flags['level'];
+      const level = levelFlag !== undefined && levelFlag !== true
+        ? String(levelFlag) as import('./commands/logs.js').LogLevel
+        : undefined;
+      const linesFlag = flags['lines'];
+      const lines = linesFlag !== undefined && linesFlag !== true
+        ? parseInt(String(linesFlag), 10)
+        : undefined;
+      const follow = Boolean(flags['follow']);
+      const sinceFlag = flags['since'];
+      const since = sinceFlag !== undefined && sinceFlag !== true
+        ? String(sinceFlag)
+        : undefined;
+      await runLogs({ agentId, level, lines, follow, since });
       break;
     }
 
@@ -146,14 +175,31 @@ export async function runCli(): Promise<void> {
       const version = versionFlag !== undefined && versionFlag !== true
         ? parseInt(String(versionFlag), 10)
         : 0;
-      await runRollback({ version });
+      const agentIdFlag = flags['agent-id'];
+      const agentId = agentIdFlag !== undefined && agentIdFlag !== true
+        ? String(agentIdFlag)
+        : undefined;
+      const yes = Boolean(flags['yes']);
+      await runRollback({ version, agentId, yes });
       break;
     }
 
     case 'marketplace': {
       const sub = args[0];
       if (sub === 'publish') {
-        await runMarketplacePublish({});
+        const pathFlag = flags['path'];
+        const publishPath = pathFlag !== undefined && pathFlag !== true
+          ? String(pathFlag)
+          : undefined;
+        const categoryFlag = flags['category'];
+        const category = categoryFlag !== undefined && categoryFlag !== true
+          ? String(categoryFlag) as import('@zenagent/shared').TemplateCategory
+          : undefined;
+        const tagsFlag = flags['tags'];
+        const tags = tagsFlag !== undefined && tagsFlag !== true
+          ? String(tagsFlag)
+          : undefined;
+        await runMarketplacePublish({ path: publishPath, category, tags });
       } else {
         console.error(`Unknown marketplace sub-command: ${sub ?? '(none)'}`);
         printUsage();
