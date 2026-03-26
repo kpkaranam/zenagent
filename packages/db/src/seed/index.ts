@@ -12,6 +12,7 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import pg from 'pg';
 
 import * as schema from '../schema/index.js';
+import { MARKETPLACE_TEMPLATES } from './templates.js';
 
 // ---------------------------------------------------------------------------
 // Stable UUIDs — fixed so the seed is deterministic and re-runnable
@@ -37,13 +38,6 @@ const IDS = {
   // Agent versions
   customerSupportVersion: '00000000-0000-0000-0000-000000000040',
   faqAgentVersion: '00000000-0000-0000-0000-000000000041',
-
-  // Marketplace templates
-  templateCustomerSupport: '00000000-0000-0000-0000-000000000050',
-  templateSalesQualifier: '00000000-0000-0000-0000-000000000051',
-  templateHrOnboarding: '00000000-0000-0000-0000-000000000052',
-  templateItHelpdesk: '00000000-0000-0000-0000-000000000053',
-  templateCodeReviewer: '00000000-0000-0000-0000-000000000054',
 
   // Knowledge base
   customerSupportKb: '00000000-0000-0000-0000-000000000060',
@@ -330,168 +324,17 @@ async function seed(): Promise<void> {
     );
 
     // ------------------------------------------------------------------
-    // 7. Marketplace templates
+    // 7. Marketplace templates (12 pre-built templates)
     // ------------------------------------------------------------------
     console.log('  -> marketplace_templates');
 
-    await upsertIgnore(db, schema.marketplaceTemplates, {
-      id: IDS.templateCustomerSupport,
-      authorId: IDS.adminUser,
-      name: 'Customer Support Pro',
-      slug: 'customer-support-pro',
-      description:
-        'Enterprise-grade customer support agent with order lookup, ticket escalation, and multi-language support. Reduce support volume by up to 60%.',
-      category: 'customer-support',
-      tags: ['support', 'helpdesk', 'multilingual', 'orders', 'ticketing'],
-      config: {
-        model: 'gpt-4o',
-        systemPrompt:
-          'You are an expert customer support agent. Resolve issues efficiently and empathetically.',
-        temperature: 0.3,
-        maxTokens: 1024,
-        tools: ['knowledge_base_search', 'order_lookup', 'ticket_create'],
-      },
-      sampleConversations: [
-        {
-          user: 'Where is my order #12345?',
-          assistant: "I'll look that up for you right away! Let me check order #12345...",
-        },
-      ],
-      status: 'published',
-      installCount: 342,
-      rating: 5,
-      ratingCount: 89,
-      createdAt: minus(20160),
-      updatedAt: minus(1440),
-    });
-
-    await upsertIgnore(db, schema.marketplaceTemplates, {
-      id: IDS.templateSalesQualifier,
-      authorId: IDS.adminUser,
-      name: 'Sales Qualifier Bot',
-      slug: 'sales-qualifier-bot',
-      description:
-        'Automatically qualifies inbound leads using BANT framework, schedules demos, and syncs to your CRM. Increases sales team productivity by 3x.',
-      category: 'sales',
-      tags: ['sales', 'lead-qualification', 'crm', 'bant', 'demo-booking'],
-      config: {
-        model: 'gpt-4o',
-        systemPrompt:
-          'You are a professional sales development representative. Qualify leads using BANT and schedule demos.',
-        temperature: 0.4,
-        maxTokens: 768,
-        tools: ['crm_lookup', 'calendar_book', 'lead_score'],
-      },
-      sampleConversations: [
-        {
-          user: "Hi, I'm interested in your product.",
-          assistant:
-            "Great to hear that! I'd love to learn more about your needs. What challenges are you currently facing with your existing solution?",
-        },
-      ],
-      status: 'published',
-      installCount: 218,
-      rating: 4,
-      ratingCount: 63,
-      createdAt: minus(18000),
-      updatedAt: minus(2880),
-    });
-
-    await upsertIgnore(db, schema.marketplaceTemplates, {
-      id: IDS.templateHrOnboarding,
-      authorId: IDS.adminUser,
-      name: 'HR Onboarding Assistant',
-      slug: 'hr-onboarding-assistant',
-      description:
-        'Guides new employees through the onboarding process, answers HR policy questions, and collects required paperwork digitally.',
-      category: 'hr',
-      tags: ['hr', 'onboarding', 'employee', 'policy', 'paperwork'],
-      config: {
-        model: 'gpt-4o-mini',
-        systemPrompt:
-          'You are a friendly HR assistant helping new employees navigate their first days. Be welcoming and thorough.',
-        temperature: 0.5,
-        maxTokens: 512,
-        tools: ['document_request', 'policy_search', 'calendar_add'],
-      },
-      sampleConversations: [
-        {
-          user: 'What do I need to complete on my first day?',
-          assistant:
-            "Welcome aboard! Here's your first-day checklist: 1) Complete I-9 verification, 2) Set up your work accounts, 3) Review the employee handbook...",
-        },
-      ],
-      status: 'published',
-      installCount: 156,
-      rating: 5,
-      ratingCount: 41,
-      createdAt: minus(14400),
-      updatedAt: minus(4320),
-    });
-
-    await upsertIgnore(db, schema.marketplaceTemplates, {
-      id: IDS.templateItHelpdesk,
-      authorId: IDS.devUser,
-      name: 'IT Helpdesk Agent',
-      slug: 'it-helpdesk-agent',
-      description:
-        'First-line IT support agent that handles password resets, software requests, and common troubleshooting steps. Integrates with Jira and ServiceNow.',
-      category: 'operations',
-      tags: ['it', 'helpdesk', 'jira', 'servicenow', 'troubleshooting', 'password-reset'],
-      config: {
-        model: 'gpt-4o-mini',
-        systemPrompt:
-          'You are an IT helpdesk agent. Diagnose issues systematically and provide clear step-by-step solutions.',
-        temperature: 0.2,
-        maxTokens: 768,
-        tools: ['ticket_create', 'knowledge_base_search', 'user_provision'],
-      },
-      sampleConversations: [
-        {
-          user: 'I forgot my password and cannot log in.',
-          assistant:
-            "I can help you reset your password. First, can you confirm your employee ID so I can verify your identity?",
-        },
-      ],
-      status: 'published',
-      installCount: 94,
-      rating: 4,
-      ratingCount: 28,
-      createdAt: minus(10080),
-      updatedAt: minus(720),
-    });
-
-    await upsertIgnore(db, schema.marketplaceTemplates, {
-      id: IDS.templateCodeReviewer,
-      authorId: IDS.devUser,
-      name: 'Code Review Assistant',
-      slug: 'code-review-assistant',
-      description:
-        'AI-powered code review agent that checks for bugs, security vulnerabilities, and coding standard violations. Integrates with GitHub and GitLab via webhooks.',
-      category: 'engineering',
-      tags: ['code-review', 'github', 'gitlab', 'security', 'devops', 'ci-cd'],
-      config: {
-        model: 'gpt-4o',
-        systemPrompt:
-          'You are an expert software engineer performing code reviews. Focus on correctness, security, performance, and maintainability.',
-        temperature: 0.1,
-        maxTokens: 2048,
-        tools: ['github_pr_fetch', 'security_scan', 'lint_run'],
-      },
-      sampleConversations: [
-        {
-          user: 'Review PR #42',
-          assistant:
-            "I've reviewed PR #42. Here are my findings:\n\n**Critical:** Line 87 — potential SQL injection via unsanitised input...",
-        },
-      ],
-      status: 'published',
-      installCount: 127,
-      rating: 5,
-      ratingCount: 52,
-      createdAt: minus(7200),
-      updatedAt: minus(360),
-    });
+    for (const template of MARKETPLACE_TEMPLATES) {
+      await upsertIgnore(db, schema.marketplaceTemplates, {
+        ...template,
+        // ratingSum is derived: ratingCount * rating (approximate integer)
+        ratingSum: Math.round((template.ratingCount ?? 0) * (template.rating ?? 0)),
+      });
+    }
 
     // ------------------------------------------------------------------
     // 8. Knowledge base
