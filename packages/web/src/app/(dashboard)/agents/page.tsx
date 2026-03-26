@@ -21,6 +21,7 @@ import {
   formatDate,
   MOCK_AGENT_VERSIONS,
 } from "@/lib/mock-data";
+import { OnboardingBanner } from "@/components/onboarding/onboarding-banner";
 
 // ---------------------------------------------------------------------------
 // Status badge helpers
@@ -220,6 +221,9 @@ export default function AgentsPage() {
 
   return (
     <div className="space-y-6">
+      {/* Onboarding banner — shown for new users with 0 agents */}
+      <OnboardingBanner agentCount={MOCK_AGENTS.length} />
+
       {/* Page header */}
       <div className="flex items-center justify-between">
         <div>
