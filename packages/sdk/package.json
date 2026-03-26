@@ -18,9 +18,12 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@zenagent/shared": "workspace:*"
-  },
-  "peerDependencies": {
+    "@zenagent/shared": "workspace:*",
     "zod": "^3.23.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.5.0",
+    "vitest": "^2.0.0"
   }
 }

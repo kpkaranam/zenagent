@@ -1,7 +1,8 @@
-
-# FISHI framework
-.trees/
-.fishi/logs/
+# Claude Code / FISHI (internal tooling)
+.claude/
+.fishi/
+SOUL.md
+DOCUMENTATION_SUMMARY.md
 
 # Dependencies
 node_modules
@@ -9,14 +10,14 @@ node_modules
 # Build output
 dist
 .turbo
+.next
 
 # Environment files
 .env
 .env.local
 .env.*.local
-
-# Next.js
-.next
+.env.production
+.env.staging
 
 # Test coverage
 coverage
@@ -24,5 +25,27 @@ coverage
 # TypeScript
 *.tsbuildinfo
 
-# macOS
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
 .DS_Store
+Thumbs.db
+
+# Uploads (local file storage)
+uploads/
+
+# Worktrees
+.trees/
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# Runtime
+*.pid
+*.seed
