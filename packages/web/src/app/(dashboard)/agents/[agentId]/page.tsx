@@ -347,6 +347,30 @@ export default function AgentDetailPage({ params }: AgentDetailPageProps) {
 
         {/* Header actions */}
         <div className="flex shrink-0 items-center gap-2">
+          {/* Visual Builder link */}
+          <Button variant="outline" asChild aria-label="Open Visual Builder">
+            <Link href={`/agents/${agentId}/builder`}>
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="mr-1.5"
+                aria-hidden="true"
+              >
+                <rect width="7" height="7" x="3" y="3" rx="1" />
+                <rect width="7" height="7" x="14" y="3" rx="1" />
+                <rect width="7" height="7" x="14" y="14" rx="1" />
+                <rect width="7" height="7" x="3" y="14" rx="1" />
+              </svg>
+              Visual Builder
+            </Link>
+          </Button>
           <Button aria-label="Deploy agent">
             <svg
               xmlns="http://www.w3.org/2000/svg"
