@@ -1,11 +1,18 @@
 name: Deploy Production
 
-# Production deploys are always triggered manually.
-# The "environment" input lets the caller confirm the target (defaults to
-# "production") so accidental triggers are surfaced before any work begins.
+# Production deploys are always triggered manually with an explicit version tag.
 on:
   workflow_dispatch:
     inputs:
+      version:
+        description: 'Semantic version tag to release (e.g. "1.2.3"). Used to tag Docker images and create the GitHub release.'
+        required: true
+        type: string
+      image_tag:
+        description: 'Docker image tag (Git SHA) to deploy. Leave blank to build from HEAD.'
+        required: false
+        default: ''
+        type: string
       environment:
         description: 'Target environment (must be "production")'
         required: true
@@ -13,17 +20,25 @@ on:
         type: choice
         options:
           - production
-      image_tag:
-        description: 'Docker image tag (Git SHA) to deploy. Leave blank to use the latest staging image.'
-        required: false
-        default: ''
 
 # Serialise production deploys — never run two at the same time.
 concurrency:
   group: deploy-production
   cancel-in-progress: false   # Do NOT cancel an in-progress production deploy.
 
+env:
+  REGISTRY:    ghcr.io
+  # For ECR, override these secrets in the GitHub Environment.
+  ECR_REGISTRY:   ${{ secrets.ECR_REGISTRY }}         # e.g. 012345678901.dkr.ecr.us-east-1.amazonaws.com
+  ECR_REPOSITORY: zenagent-api
+  ECS_CLUSTER:    zenagent-production
+  ECS_SERVICE:    zenagent-api-production
+  ECS_TASK_FAMILY: zenagent-api-production
+  CONTAINER_NAME: api
+  AWS_REGION:     us-east-1
+
 jobs:
+  # ── Guard: reject if the environment input is wrong ────────────────────────
   validate-inputs:
     name: Validate Inputs
     runs-on: ubuntu-latest
@@ -35,43 +50,111 @@ jobs:
             exit 1
           fi
           echo "Target environment confirmed: production"
+          echo "Version:   ${{ github.event.inputs.version }}"
+          echo "Image tag: ${{ github.event.inputs.image_tag || github.sha }}"
 
-  deploy-production:
-    name: Deploy to Production
+  # ── Build & push versioned Docker images ───────────────────────────────────
+  build-and-push:
+    name: Build & Push Images
     runs-on: ubuntu-latest
     needs: validate-inputs
-    # The "production" GitHub Environment requires a manual approval from a
-    # designated reviewer before this job can run.
-    # Configure reviewers under Settings > Environments > production > Protection rules.
-    environment: production
-    env:
-      AWS_REGION: us-east-1
-      ECR_REGISTRY: ${{ secrets.ECR_REGISTRY }}           # e.g. 123456789.dkr.ecr.us-east-1.amazonaws.com
-      ECR_REPOSITORY: zenagent-api                        # ECR repo name
-      ECS_CLUSTER: zenagent-production                    # ECS cluster name
-      ECS_SERVICE: zenagent-api-production                # ECS service name
-      ECS_TASK_FAMILY: zenagent-api-production            # ECS task definition family
-      CONTAINER_NAME: api                                 # Container name inside the task def
-      # Resolve image tag: use the explicit input or fall back to the SHA of
-      # the latest commit on main that was deployed to staging.
-      IMAGE_TAG: ${{ github.event.inputs.image_tag || github.sha }}
+    permissions:
+      contents: read
+      packages: write
+
+    outputs:
+      resolved_tag: ${{ steps.resolve-tag.outputs.tag }}
 
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
 
-      # ------------------------------------------------------------------
-      # Step 1 – Authenticate to AWS (production account)
-      # Use a dedicated IAM role for production with least-privilege
-      # permissions: ecr:GetAuthorizationToken, ecs:RegisterTaskDefinition,
-      # ecs:UpdateService, ecs:DescribeServices.
-      # ------------------------------------------------------------------
-      - name: Configure AWS credentials (production)
+      - name: Resolve image tag
+        id: resolve-tag
+        run: |
+          TAG="${{ github.event.inputs.image_tag }}"
+          if [ -z "${TAG}" ]; then
+            TAG="${{ github.sha }}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "Using image tag: ${TAG}"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      # ── Authenticate to AWS (OIDC — no long-lived keys) ──────────────────
+      - name: Configure AWS credentials
         # TODO: Uncomment and configure when AWS infrastructure is ready.
         # uses: aws-actions/configure-aws-credentials@v4
         # with:
         #   role-to-assume: ${{ secrets.AWS_ROLE_ARN_PRODUCTION }}
         #   aws-region: ${{ env.AWS_REGION }}
-        run: echo "[placeholder] AWS credentials will be configured via OIDC role assumption (production account)."
+        run: echo "[placeholder] AWS OIDC role assumption will be configured here."
+
+      - name: Log in to Amazon ECR
+        # TODO: Uncomment when AWS infrastructure is ready.
+        # id: login-ecr
+        # uses: aws-actions/amazon-ecr-login@v2
+        run: echo "[placeholder] ECR login will happen here."
+
+      # Fallback: GHCR push (used until ECR is provisioned)
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Build API image tagged with version + SHA
+      - name: Build and push API image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: Dockerfile.api
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/zenagent-api:${{ steps.resolve-tag.outputs.tag }}
+            ghcr.io/${{ github.repository_owner }}/zenagent-api:v${{ github.event.inputs.version }}
+          # No :latest tag in production — exact version only for traceability.
+          cache-from: type=registry,ref=ghcr.io/${{ github.repository_owner }}/zenagent-api:buildcache
+          cache-to:   type=registry,ref=ghcr.io/${{ github.repository_owner }}/zenagent-api:buildcache,mode=max
+
+      # Build Web image
+      - name: Build and push Web image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: Dockerfile.web
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/zenagent-web:${{ steps.resolve-tag.outputs.tag }}
+            ghcr.io/${{ github.repository_owner }}/zenagent-web:v${{ github.event.inputs.version }}
+          cache-from: type=registry,ref=ghcr.io/${{ github.repository_owner }}/zenagent-web:buildcache
+          cache-to:   type=registry,ref=ghcr.io/${{ github.repository_owner }}/zenagent-web:buildcache,mode=max
+
+  # ── Deploy to production (requires GitHub Environment approval) ────────────
+  deploy-production:
+    name: Deploy to Production
+    runs-on: ubuntu-latest
+    needs: build-and-push
+    # The "production" GitHub Environment is configured with required reviewers
+    # under Settings > Environments > production > Protection rules.
+    environment: production
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # ------------------------------------------------------------------
+      # Step 1 – Authenticate to AWS (production account, OIDC)
+      # ------------------------------------------------------------------
+      - name: Configure AWS credentials (production)
+        # TODO: Uncomment when AWS infrastructure is ready.
+        # uses: aws-actions/configure-aws-credentials@v4
+        # with:
+        #   role-to-assume: ${{ secrets.AWS_ROLE_ARN_PRODUCTION }}
+        #   aws-region: ${{ env.AWS_REGION }}
+        run: echo "[placeholder] AWS credentials configured via OIDC (production account)."
 
       # ------------------------------------------------------------------
       # Step 2 – Log in to Amazon ECR
@@ -80,89 +163,120 @@ jobs:
         # TODO: Uncomment when AWS infrastructure is ready.
         # id: login-ecr
         # uses: aws-actions/amazon-ecr-login@v2
-        run: echo "[placeholder] Docker login to ECR (production) will happen here."
+        run: echo "[placeholder] ECR login (production)."
 
       # ------------------------------------------------------------------
-      # Step 3 – Build the Docker image
-      # In a mature pipeline this step is skipped if the exact SHA image
-      # already exists in ECR (promoted from staging rather than rebuilt).
-      # For the MVP we rebuild from source to guarantee a clean artifact.
+      # Step 3 – Update ECS task definition with the new API image
       # ------------------------------------------------------------------
-      - name: Build Docker image
-        # TODO: Uncomment when Dockerfile is in place.
+      - name: Download current task definition
         # run: |
-        #   docker build \
-        #     --file packages/api/Dockerfile \
-        #     --tag $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG \
-        #     .
-        run: echo "[placeholder] docker build --file packages/api/Dockerfile --tag <ecr-uri>:${{ env.IMAGE_TAG }} ."
+        #   aws ecs describe-task-definition \
+        #     --task-definition ${{ env.ECS_TASK_FAMILY }} \
+        #     --query taskDefinition \
+        #     > task-definition.json
+        run: echo "[placeholder] aws ecs describe-task-definition → task-definition.json"
 
-      # ------------------------------------------------------------------
-      # Step 4 – Push the Docker image to ECR
-      # Only the exact SHA tag is pushed to production — no :latest alias
-      # to prevent accidental promotion of an unreviewed image.
-      # ------------------------------------------------------------------
-      - name: Push Docker image to ECR
-        # TODO: Uncomment when AWS infrastructure is ready.
-        # run: docker push $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG
-        run: echo "[placeholder] docker push <ecr-uri>:${{ env.IMAGE_TAG }}"
-
-      # ------------------------------------------------------------------
-      # Step 5 – Update the ECS task definition with the new image
-      # ------------------------------------------------------------------
-      - name: Update ECS task definition
-        # TODO: Uncomment when AWS infrastructure is ready.
+      - name: Render updated task definition
+        id: render-task-def
         # uses: aws-actions/amazon-ecs-render-task-definition@v1
         # with:
-        #   task-definition: .aws/task-definition-production.json
+        #   task-definition: task-definition.json
         #   container-name: ${{ env.CONTAINER_NAME }}
-        #   image: ${{ env.ECR_REGISTRY }}/${{ env.ECR_REPOSITORY }}:${{ env.IMAGE_TAG }}
-        run: echo "[placeholder] ECS task definition will be updated with image:${{ env.IMAGE_TAG }}."
+        #   image: ${{ env.ECR_REGISTRY }}/${{ env.ECR_REPOSITORY }}:${{ needs.build-and-push.outputs.resolved_tag }}
+        run: echo "[placeholder] Render task definition with image tag ${{ needs.build-and-push.outputs.resolved_tag }}."
 
       # ------------------------------------------------------------------
-      # Step 6 – Deploy the updated task definition to ECS
-      # Production uses a rolling update with a longer stability wait to
-      # catch regressions before the old tasks are fully drained.
+      # Step 4 – Rolling deploy to ECS
+      # wait-for-service-stability = true blocks until all new tasks are
+      # running and all old tasks are drained (zero-downtime).
       # ------------------------------------------------------------------
       - name: Deploy to ECS (rolling update)
-        # TODO: Uncomment when AWS infrastructure is ready.
+        id: deploy-ecs
         # uses: aws-actions/amazon-ecs-deploy-task-definition@v1
         # with:
-        #   task-definition: .aws/task-definition-production.json
-        #   service: ${{ env.ECS_SERVICE }}
-        #   cluster: ${{ env.ECS_CLUSTER }}
+        #   task-definition: ${{ steps.render-task-def.outputs.task-definition }}
+        #   service:  ${{ env.ECS_SERVICE }}
+        #   cluster:  ${{ env.ECS_CLUSTER }}
         #   wait-for-service-stability: true
-        run: echo "[placeholder] ECS rolling deploy to cluster ${{ env.ECS_CLUSTER }}, service ${{ env.ECS_SERVICE }}."
+        run: echo "[placeholder] ECS rolling deploy → cluster=${ECS_CLUSTER} service=${ECS_SERVICE}"
 
       # ------------------------------------------------------------------
-      # Step 7 – Post-deploy health check
-      # Polls the production /healthz endpoint. Failure here should
-      # trigger an immediate rollback (manual for now; automated later).
+      # Step 5 – Health check: poll production /v1/health
+      # Failure here triggers the rollback step below.
       # ------------------------------------------------------------------
       - name: Post-deploy health check
-        # TODO: Replace the URL with the actual production API base URL.
-        # run: |
-        #   for i in $(seq 1 12); do
-        #     STATUS=$(curl -s -o /dev/null -w "%{http_code}" https://api.zenagent.io/healthz)
-        #     [ "$STATUS" = "200" ] && echo "Health check passed." && exit 0
-        #     echo "Attempt $i failed (HTTP $STATUS). Retrying in 15s..."
-        #     sleep 15
-        #   done
-        #   echo "Health check failed after 12 attempts." && exit 1
-        run: echo "[placeholder] Health check against https://api.zenagent.io/healthz will run here."
+        id: health-check
+        run: |
+          PROD_API="${{ secrets.PROD_API_URL || 'https://api.zenagent.io' }}"
+          echo "Polling ${PROD_API}/v1/health ..."
+          for i in $(seq 1 12); do
+            STATUS=$(curl --silent --output /dev/null --write-out "%{http_code}" \
+              --max-time 10 "${PROD_API}/v1/health" || echo "000")
+            if [ "${STATUS}" = "200" ]; then
+              echo "Health check passed on attempt ${i} (HTTP ${STATUS})."
+              exit 0
+            fi
+            echo "Attempt ${i}/12: HTTP ${STATUS}. Retrying in 15s..."
+            sleep 15
+          done
+          echo "Health check failed after 12 attempts."
+          exit 1
 
       # ------------------------------------------------------------------
-      # Step 8 – Create a GitHub Deployment record
-      # Records the deploy event in the GitHub Deployments API so the
-      # commit is tagged as "deployed to production" in the UI and
-      # external tools (Sentry, Datadog) can correlate it with incidents.
+      # Step 6 – Smoke tests against production
+      # ------------------------------------------------------------------
+      - name: Run smoke tests
+        id: smoke-tests
+        run: |
+          PROD_API="${{ secrets.PROD_API_URL || 'https://api.zenagent.io' }}"
+          bash scripts/smoke-test.sh "${PROD_API}"
+
+      # ------------------------------------------------------------------
+      # Step 7 – Rollback: revert to previous task definition on failure
+      # This step runs only when health-check or smoke-tests fail.
+      # ------------------------------------------------------------------
+      - name: Rollback on failure
+        if: failure() && (steps.health-check.outcome == 'failure' || steps.smoke-tests.outcome == 'failure')
+        run: |
+          echo "Deploy failed — initiating rollback to previous task definition."
+          # TODO: Implement rollback once ECS infrastructure is ready.
+          # PREV_REVISION=$(aws ecs describe-services \
+          #   --cluster ${{ env.ECS_CLUSTER }} \
+          #   --services ${{ env.ECS_SERVICE }} \
+          #   --query 'services[0].taskDefinition' --output text)
+          # aws ecs update-service \
+          #   --cluster ${{ env.ECS_CLUSTER }} \
+          #   --service ${{ env.ECS_SERVICE }} \
+          #   --task-definition "${PREV_REVISION}"
+          echo "[placeholder] aws ecs update-service --task-definition <previous-revision>"
+
+      # ------------------------------------------------------------------
+      # Step 8 – Create GitHub Release with changelog
+      # Runs only after a fully successful deploy.
+      # ------------------------------------------------------------------
+      - name: Create GitHub Release
+        if: success()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION="v${{ github.event.inputs.version }}"
+          echo "Creating GitHub Release ${VERSION}..."
+          gh release create "${VERSION}" \
+            --title "ZenAgent ${VERSION}" \
+            --generate-notes \
+            --latest
+          echo "Release ${VERSION} created."
+
+      # ------------------------------------------------------------------
+      # Step 9 – Record deployment in GitHub Deployments API
+      # External tools (Sentry, Datadog) correlate this event with incidents.
       # ------------------------------------------------------------------
       - name: Record GitHub deployment
-        # TODO: Uncomment when infra is wired and the deploy succeeds.
+        if: success()
         # uses: chrnorm/deployment-status@v2
         # with:
         #   token: ${{ secrets.GITHUB_TOKEN }}
         #   state: success
         #   environment: production
         #   environment-url: https://app.zenagent.io
-        run: echo "[placeholder] GitHub Deployment record will be created here (state=success, env=production)."
+        run: echo "[placeholder] GitHub Deployment status recorded (state=success, env=production)."

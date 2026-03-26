@@ -1,0 +1,49 @@
+FROM node:20-alpine AS base
+RUN corepack enable && corepack prepare pnpm@9.15.0 --activate
+
+# ── deps: install workspace packages needed to build the web app ─────────────
+FROM base AS deps
+WORKDIR /app
+COPY pnpm-workspace.yaml pnpm-lock.yaml package.json ./
+COPY packages/web/package.json    packages/web/
+COPY packages/shared/package.json packages/shared/
+RUN pnpm install --frozen-lockfile --filter @zenagent/web...
+
+# ── build: produce a Next.js standalone output ───────────────────────────────
+FROM base AS build
+WORKDIR /app
+COPY --from=deps /app/node_modules                   ./node_modules
+COPY --from=deps /app/packages/web/node_modules      ./packages/web/node_modules
+COPY --from=deps /app/packages/shared/node_modules   ./packages/shared/node_modules
+COPY . .
+
+# Next.js standalone mode bundles the server and its deps into .next/standalone.
+# Ensure next.config.ts has: output: 'standalone'
+ENV NEXT_TELEMETRY_DISABLED=1
+RUN pnpm turbo run build --filter=@zenagent/web
+
+# ── runner: minimal production image with Next.js standalone ─────────────────
+FROM node:20-alpine AS runner
+WORKDIR /app
+ENV NODE_ENV=production
+ENV NEXT_TELEMETRY_DISABLED=1
+
+# Non-root user for security hardening
+RUN addgroup --system --gid 1001 nodejs && \
+    adduser  --system --uid 1001 nextjs
+
+# Standalone server bundle
+COPY --from=build --chown=nextjs:nodejs /app/packages/web/.next/standalone ./
+# Static assets must be served from the expected path
+COPY --from=build --chown=nextjs:nodejs /app/packages/web/.next/static     ./packages/web/.next/static
+COPY --from=build --chown=nextjs:nodejs /app/packages/web/public           ./packages/web/public
+
+USER nextjs
+
+EXPOSE 3000
+
+# Healthcheck: poll Next.js default health page
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+  CMD wget -qO- http://localhost:3000/api/health || exit 1
+
+CMD ["node", "packages/web/server.js"]

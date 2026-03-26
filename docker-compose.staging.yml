@@ -1,0 +1,106 @@
+# Staging stack — mirrors production topology on a single host.
+# Credentials are injected via the GitHub Actions "staging" environment secrets.
+# Do NOT use this file locally; use docker-compose.yml for local dev.
+
+version: "3.9"
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: zenagent-staging-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB:       ${POSTGRES_DB:-zenagent_staging}
+      POSTGRES_USER:     ${POSTGRES_USER:-zenagent}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}          # required – set in env
+    volumes:
+      - postgres_staging_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-zenagent} -d ${POSTGRES_DB:-zenagent_staging}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    # Postgres is not exposed externally in staging; only the api container can reach it.
+    networks:
+      - internal
+
+  redis:
+    image: redis:7-alpine
+    container_name: zenagent-staging-redis
+    restart: unless-stopped
+    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD}
+    volumes:
+      - redis_staging_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD}", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - internal
+
+  api:
+    image: ${API_IMAGE:-ghcr.io/zenagent/zenagent-api:latest}
+    container_name: zenagent-staging-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      NODE_ENV:         staging
+      PORT:             3001
+      DATABASE_URL:     postgresql://${POSTGRES_USER:-zenagent}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-zenagent_staging}
+      REDIS_URL:        redis://:${REDIS_PASSWORD}@redis:6379
+      # Auth
+      CLERK_SECRET_KEY: ${CLERK_SECRET_KEY}
+      # Optional: feature flags, observability keys, etc.
+      LOG_LEVEL:        ${LOG_LEVEL:-info}
+    ports:
+      - "3001:3001"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3001/v1/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+    networks:
+      - internal
+      - public
+
+  web:
+    image: ${WEB_IMAGE:-ghcr.io/zenagent/zenagent-web:latest}
+    container_name: zenagent-staging-web
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      NODE_ENV:                     staging
+      NEXT_PUBLIC_API_URL:          ${NEXT_PUBLIC_API_URL:-https://api.staging.zenagent.io}
+      NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY}
+      CLERK_SECRET_KEY:             ${CLERK_SECRET_KEY}
+    ports:
+      - "3000:3000"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3000/api/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+    networks:
+      - public
+
+volumes:
+  postgres_staging_data:
+  redis_staging_data:
+
+networks:
+  # internal: database traffic, not routable from outside the host
+  internal:
+    driver: bridge
+    internal: true
+  # public: web-accessible services (api, web)
+  public:
+    driver: bridge

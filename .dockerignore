@@ -1,0 +1,43 @@
+# ── Version control ──────────────────────────────────────────────────────────
+.git
+.gitignore
+.gitattributes
+
+# ── Dependencies (rebuilt inside image) ──────────────────────────────────────
+**/node_modules
+
+# ── Build artefacts (rebuilt inside image) ───────────────────────────────────
+**/dist
+**/.next
+**/build
+**/.turbo
+
+# ── Test artefacts ────────────────────────────────────────────────────────────
+**/coverage
+**/__snapshots__
+**/test-results
+
+# ── Environment / secrets (must never enter the build context) ───────────────
+.env
+.env.*
+*.env
+*.env.*
+
+# ── CI / editor / OS noise ───────────────────────────────────────────────────
+.github
+.vscode
+.idea
+*.DS_Store
+Thumbs.db
+
+# ── Local infra overrides ─────────────────────────────────────────────────────
+docker-compose.override.yml
+
+# ── Docs & non-runtime files ─────────────────────────────────────────────────
+docs
+*.md
+!packages/api/README.md
+
+# ── Terraform state (never bake into image) ───────────────────────────────────
+infrastructure/**/*.tfstate
+infrastructure/**/.terraform

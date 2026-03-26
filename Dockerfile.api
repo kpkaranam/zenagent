@@ -1,0 +1,48 @@
+FROM node:20-alpine AS base
+RUN corepack enable && corepack prepare pnpm@9.15.0 --activate
+
+# ── deps: install only production-relevant workspace packages ────────────────
+FROM base AS deps
+WORKDIR /app
+COPY pnpm-workspace.yaml pnpm-lock.yaml package.json ./
+COPY packages/api/package.json     packages/api/
+COPY packages/shared/package.json  packages/shared/
+COPY packages/db/package.json      packages/db/
+RUN pnpm install --frozen-lockfile --filter @zenagent/api...
+
+# ── build: compile TypeScript across the filtered dependency graph ───────────
+FROM base AS build
+WORKDIR /app
+# Copy workspace-level node_modules installed in the deps stage
+COPY --from=deps /app/node_modules                      ./node_modules
+COPY --from=deps /app/packages/api/node_modules         ./packages/api/node_modules
+COPY --from=deps /app/packages/shared/node_modules      ./packages/shared/node_modules
+COPY --from=deps /app/packages/db/node_modules          ./packages/db/node_modules
+# Copy all source (dockerignore excludes heavy artefacts)
+COPY . .
+RUN pnpm turbo run build --filter=@zenagent/api
+
+# ── runner: minimal production image ─────────────────────────────────────────
+FROM base AS runner
+WORKDIR /app
+ENV NODE_ENV=production
+
+# Non-root user for security hardening
+RUN addgroup --system --gid 1001 nodejs && \
+    adduser  --system --uid 1001 api
+
+COPY --from=build --chown=api:nodejs /app/packages/api/dist      ./packages/api/dist
+COPY --from=build --chown=api:nodejs /app/packages/api/node_modules ./packages/api/node_modules
+COPY --from=build --chown=api:nodejs /app/packages/shared/dist   ./packages/shared/dist
+COPY --from=build --chown=api:nodejs /app/packages/db/dist       ./packages/db/dist
+COPY --from=build --chown=api:nodejs /app/node_modules           ./node_modules
+
+USER api
+
+EXPOSE 3001
+
+# Healthcheck: poll the /v1/health endpoint every 30 s
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD wget -qO- http://localhost:3001/v1/health || exit 1
+
+CMD ["node", "packages/api/dist/main.js"]
