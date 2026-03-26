@@ -10,6 +10,7 @@
     "start:dev": "ts-node -r tsconfig-paths/register src/main.ts",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:load": "k6 run test/load/scenarios/chat.js",
     "lint": "eslint src/",
     "typecheck": "tsc --noEmit"
   },
